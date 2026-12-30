@@ -24,6 +24,7 @@ export class Stage {
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x050706);
     this.camera = new THREE.PerspectiveCamera(24, 1, 6, 90);
     this.view = { x: 0, y: 3.4, d: 30 }; this.goal = { ...this.view };
+    this.zoom = { k: 1, x: 0, y: 0 }; this.lens = { ...this.zoom };   // a closer look: k times larger, from this corner of the full view
     this.shake = 0; this.tilt = { x: 0, y: 0 }; this.time = 0; this.scale = 1;
     this.nailUniform = { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, -99, 0)) };
     this.nails = new Map();
@@ -125,6 +126,15 @@ export class Stage {
     this.goal = { x: (x0 + x1) / 2, y: mid, d: need / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) + 0.6 };
     if (snap) this.view = { ...this.goal };
   }
+  /** Zoom to k while the wall under screen point (px, py) stays under it. */
+  zoomAt(k, px, py, from = this.zoom) {
+    k = Math.min(2.8, Math.max(1, k)); this.look(k, from.x + px / from.k - px / k, from.y + py / from.k - py / k);
+  }
+  look(k, x, y) { // the header and buttons cover the edges, so allow a little past them
+    const { w, h } = this, on = Math.min(1, (k - 1) * 3), mx = w * 0.06 * on, my = h * 0.16 * on, c = (v, a, b) => Math.min(b, Math.max(a, v));
+    this.zoom = { k, x: c(x, -mx, w - w / k + mx), y: c(y, -my, h - h / k + my) };
+  }
+  unzoom() { this.zoom = { k: 1, x: 0, y: 0 }; }
   toWorld(px, py, z = 0.9) {
     const v = new THREE.Vector3((px / this.w) * 2 - 1, 1 - (py / this.h) * 2, 0.5).unproject(this.camera).sub(this.camera.position);
     const t = (z - this.camera.position.z) / v.z; return { x: this.camera.position.x + v.x * t, y: this.camera.position.y + v.y * t };
@@ -137,6 +147,8 @@ export class Stage {
     const sway = calm ? 0 : 1;
     camera.position.set(view.x + 1.5 + (this.tilt.x * 1.3 + Math.sin(t * 0.31) * 0.16) * sway + Math.sin(t * 61) * s * 0.16, view.y + 0.7 + (this.tilt.y * 0.8 + Math.sin(t * 0.23) * 0.1) * sway + Math.sin(t * 73 + 1) * s * 0.2, view.d);
     camera.lookAt(view.x + Math.sin(t * 57) * s * 0.10, view.y + Math.cos(t * 67) * s * 0.14, 0.3); camera.rotateZ(Math.sin(t * 49) * s * 0.006);
+    const l = this.lens, q = this.zoom, e = calm ? 1 : 1 - Math.exp(-dt * 14); for (const a of ['k', 'x', 'y']) l[a] += (q[a] - l[a]) * e;
+    if (l.k > 1.002 || q.k > 1) camera.setViewOffset(this.w, this.h, l.x, l.y, this.w / l.k, this.h / l.k); else if (camera.view?.enabled) camera.clearViewOffset();
     camera.updateMatrixWorld();
   }
   render() {

@@ -107,7 +107,7 @@ const ui = {
     this.pull = nails; const box = $('pulls'); box.innerHTML = ''; $('hand').classList.remove('on', 'tap'); if (!nails) return;
     if (!quiet) this.say(nails.length > 1 ? 'It holds. Tap one of the nails to pull it out.' : 'It holds. Tap the nail to pull it out.');
     for (const n of nails) { // the nail itself is the button: a tap, a click or a tug all pull it
-      const b = document.createElement('button'), go = (e) => { e.preventDefault(); lastTouch = performance.now(); audio.wake(); if (!quiet) return game.pullNail?.(n.id); if (e.type !== 'click') return; if (body.classList.contains('looking')) return this.glance(n.id); this.pick(n.id); };
+      const b = document.createElement('button'), go = (e) => { e.preventDefault(); lastTouch = performance.now(); audio.wake(); if (!quiet) return game.pullNail?.(n.id); if (e.type !== 'click' || dragged) return; if (body.classList.contains('looking')) return this.glance(n.id); this.pick(n.id); };
       b.dataset.id = n.id;
       b.innerHTML = quiet ? '<i></i>' : `<i></i><span>${nails.length > 1 ? `Pull ${NAMES[n.id]}` : 'Pull the nail'}</span>`; if (quiet) b.setAttribute('aria-label', `Pull the ${NAMES[n.id]} nail`); b.onpointerdown = go; b.onclick = go; box.append(b);
     }
@@ -194,7 +194,7 @@ async function boot() {
   rooms(stage); if (window.__skipIntro) play(current()); else if (location.hash === '#safe') startSafe(); else showHome(); game.refit(); game.update(0.016); stage.render();
   $('bar').style.width = '100%'; requestAnimationFrame(() => { $('load').classList.add('done'); setTimeout(() => $('load').remove(), 1000); });
   input(stage);
-  window.__tn = { game, stage, ui, step(s, dt = 1 / 60) { return (async () => { for (let t = 0; t < s; t += dt) { game.update(dt); ui.drawGuide(dt); await 0; await 0; await 0; await 0; } })(); } };
+  window.__tn = { game, stage, ui, step(s, dt = 1 / 60) { return (async () => { for (let t = 0; t < s; t += dt) { game.update(dt); ui.drawGuide(dt); closer?.tick(dt); await 0; await 0; await 0; await 0; } })(); } };
   if (!manual) loop(stage);
 }
 
@@ -243,7 +243,7 @@ function loop(stage) {
     requestAnimationFrame(frame); const ms = now - last;
     if ((game.mode === 'wind' || (game.level.safe && ((ui.pull && !game.trace) || game.level.demo))) && !game.held && !game.auto && !guideOn && now - lastTouch > 20000 && ms < 30) return;   // rest the battery when nobody is playing
     last = now; if (document.hidden) return;
-    game.update(ms / 1000); stage.render(); ui.drawGuide(ms / 1000); times.push(ms); if (times.length > 600) times.shift();
+    game.update(ms / 1000); stage.render(); ui.drawGuide(ms / 1000); closer?.tick(ms / 1000); times.push(ms); if (times.length > 600) times.shift();
     if (off || ++warm < 20 || ms > 1500) return;
     sum += ms; n++; slow = ms > 21 ? slow + 1 : Math.max(0, slow - 0.5);
     if (before && n === 20) { // a phone in power-saving mode is capped, not slow: give the sharpness back
@@ -254,23 +254,46 @@ function loop(stage) {
   requestAnimationFrame(frame);
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); location.reload(); });
 }
-let lastTouch = performance.now();
+let lastTouch = performance.now(), dragged = false, closer = null;
 
 function input(stage) {
   let id = null, tap = null;
+  // ----- a closer look: pinch, wheel, or the magnifier; in Safe Hands a drag moves the view -----
+  const pts = new Map(), btn = $('zoom'); let pinch = null, pan = null, finger = null; dragged = false;
+  const can = () => !body.classList.contains('home') && !body.classList.contains('lesson') && $('end').hidden && (game.mode === 'wind' || (game.level.safe && !!ui.pull));
+  const shown = () => { const on = stage.zoom.k > 1.02; btn.setAttribute('aria-pressed', on); btn.setAttribute('aria-label', on ? 'Zoom out' : 'Zoom in'); };
+  const mine = (e) => e.target === canvas || e.target.closest?.('#pulls'), changed = () => { $('arrows').innerHTML = ''; lastTouch = performance.now(); shown(); };
+  const two = () => { const [a, b] = [...pts.values()]; return { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  document.addEventListener('pointerdown', (e) => {
+    if (!mine(e)) return; if (e.isPrimary) { pts.clear(); pinch = pan = null; } pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { dragged = false; if (game.level.safe && stage.zoom.k > 1.02) pan = { x: e.clientX, y: e.clientY }; }
+    if (pts.size < 2) return; e.stopPropagation(); e.preventDefault(); dragged = true; pan = null; if (pts.size !== 2 || !can()) return;
+    if (id !== null) { id = tap = null; game.held = null; canvas.classList.remove('held'); } pinch = { ...two(), from: { ...stage.zoom } };
+  }, true);
+  document.addEventListener('pointermove', (e) => {
+    const q = pts.get(e.pointerId); if (!q) return; q.x = e.clientX; q.y = e.clientY;
+    if (pinch && pts.size === 2) { const n = two(), f = pinch.from, k = Math.min(2.8, Math.max(1, (f.k * n.d) / pinch.d)); stage.look(k, f.x + pinch.x / f.k - n.x / k, f.y + pinch.y / f.k - n.y / k); changed(); }
+    else if (pan && can() && (dragged || Math.hypot(e.clientX - pan.x, e.clientY - pan.y) > 8)) { dragged = true; const z = stage.zoom; stage.look(z.k, z.x - (e.clientX - pan.x) / z.k, z.y - (e.clientY - pan.y) / z.k); pan = { x: e.clientX, y: e.clientY }; changed(); }
+  }, true);
+  for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, (e) => { if (!pts.delete(e.pointerId)) return; pan = null; if (pinch) { pinch = null; if (stage.zoom.k < 1.1) stage.unzoom(); shown(); } }, true);
+  document.addEventListener('wheel', (e) => { if (!mine(e) || !can()) return; stage.zoomAt(stage.zoom.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : e.deltaMode ? 0.05 : 0.0016)), e.clientX, e.clientY); if (stage.zoom.k < 1.03) stage.unzoom(); changed(); }, { passive: true });
+  /** The magnifier goes straight to the nails, where the string is. */
+  const toggle = () => { if (!can()) return; if (stage.zoom.k > 1.02) stage.unzoom(); else { const p = game.nails.map((n) => stage.toScreen(n.x, n.y, 1)), xs = p.map((q) => q.x), ys = p.map((q) => q.y), x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2, k = Math.min(2.2, Math.max(1.35, (stage.w - 70) / (Math.max(...xs) - Math.min(...xs) + 40))); stage.look(k, x - stage.w / 2 / k, y + 26 - (stage.h * 0.42) / k); } changed(); };
+  btn.onclick = () => { audio.wake(); toggle(); }; closer = { toggle, shown, tick(dt) { // carrying the string to the edge moves the view along
+    if (btn.getAttribute('aria-pressed') === 'true' !== stage.zoom.k > 1.02) shown(); if (!game.held || stage.zoom.k < 1.02 || !finger) return; const z = stage.zoom, m = 64, v = (p, L) => (p < m ? p - m : p > L - m ? p - L + m : 0) * 7 * dt / z.k, x = v(finger.x, stage.w), y = v(finger.y - stage.h * 0.08, stage.h * 0.8);
+    if (x || y) { stage.look(z.k, z.x + x, z.y + y); game.drag(finger.x, finger.y); } } };
   canvas.addEventListener('pointerdown', (e) => { audio.wake(); lastTouch = performance.now(); if (id !== null || (e.pointerType === 'mouse' && e.button)) return; e.preventDefault();
     if (!/wind|won/.test(game.mode) && !game.level.lesson && !game.level.safe) game.hurry = true;             // a tap hurries the pulls along
     const nail = game.mode === 'wind' && !game.level.lesson && game.nailAt(e.clientX, e.clientY); tap = nail ? { nail, x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
-    if (game.grab(e.clientX, e.clientY, !!nail)) { id = e.pointerId; canvas.classList.add('held'); try { canvas.setPointerCapture(id); } catch { /* synthetic pointers */ } } });
+    finger = { x: e.clientX, y: e.clientY }; if (game.grab(e.clientX, e.clientY, !!nail)) { id = e.pointerId; canvas.classList.add('held'); try { canvas.setPointerCapture(id); } catch { /* synthetic pointers */ } } });
   canvas.addEventListener('pointermove', (e) => { lastTouch = performance.now();
-    if (e.pointerId === id) { for (const c of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) game.drag(c.clientX, c.clientY); } else if (e.pointerType === 'mouse' && !game.held) { canvas.style.cursor = game.mode === 'wind' && !game.level.lesson && game.nailAt(e.clientX, e.clientY) ? 'pointer' : ''; stage.tilt.x += ((e.clientX / innerWidth - 0.5) * 2 - stage.tilt.x) * 0.06; stage.tilt.y += ((0.5 - e.clientY / innerHeight) * 2 - stage.tilt.y) * 0.06; } });
+    if (e.pointerId === id) { finger = { x: e.clientX, y: e.clientY }; for (const c of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) game.drag(c.clientX, c.clientY); } else if (e.pointerType === 'mouse' && !game.held) { canvas.style.cursor = game.mode === 'wind' && !game.level.lesson && game.nailAt(e.clientX, e.clientY) ? 'pointer' : ''; stage.tilt.x += ((e.clientX / innerWidth - 0.5) * 2 - stage.tilt.x) * 0.06; stage.tilt.y += ((0.5 - e.clientY / innerHeight) * 2 - stage.tilt.y) * 0.06; } });
   const up = (e) => { if (e.pointerId !== id) return; id = null; canvas.classList.remove('held'); if (tap && e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 9 && e.timeStamp - tap.t < 500) { game.held = null; game.peek(tap.nail); return; } game.drop(); };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   for (const t of ['touchstart', 'touchmove', 'gesturestart', 'wheel', 'contextmenu', 'dblclick']) document.addEventListener(t, (e) => { if (e.cancelable && !e.target.closest?.('button,#menu')) e.preventDefault(); }, { passive: false });
   addEventListener('resize', () => { stage.resize(); game.refit(); });
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('button')) return; audio.wake(); lastTouch = performance.now(); const k = e.key.toLowerCase();
-    if (k.length === 1 && game.level.ids.includes(k)) game.autoWind(e.shiftKey ? k.toUpperCase() : k); else if (k === 'backspace' || k === 'z') game.undo(); else if (k === 'enter') game.autoHook(); else if (k === 'h') game.hint(); else return;
+    if (k.length === 1 && game.level.ids.includes(k)) game.autoWind(e.shiftKey ? k.toUpperCase() : k); else if (k === 'backspace' || k === 'z') game.undo(); else if (k === 'enter') game.autoHook(); else if (k === 'h') game.hint(); else if ('+=-0'.includes(k)) { if ((k === '+' || k === '=') === stage.zoom.k < 1.02) closer.toggle(); return; } else return;
     ui.grabbed(); e.preventDefault();
   });
   const on = (b, f) => $(b).addEventListener('click', () => { audio.wake(); lastTouch = performance.now(); f(); });

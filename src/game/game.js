@@ -19,6 +19,7 @@ export class Game {
 
   // ---------- set-up ----------
   start(level) {
+    this.stage.unzoom();
     this.run = null; this.waits.length = 0; this.auto = this.held = this.rewind = this.pulling = this.pieces = this.loose = this.fallBody = this.sim = this.recording = this.recorded = this.bits = null; this.speed = 1; this.easing = false; this.gone = ''; this.used = 0; this.hurry = false;
     this.level = level; this.fails = 0; this.peeked = null;
     this.stage.setNails(level.nails); this.nails = level.nails; this.#fresh(); this.look = this.held2 = null;
@@ -198,7 +199,7 @@ export class Game {
   async hang() {
     if (this.mode !== 'wind') return;
     this.#unpeek(); const run = (this.run = Symbol()); this.auto = this.held = null; this.ui.hint(null);
-    this.end = { ...EYE_R }; this.audio.hook();
+    this.stage.unzoom(); this.end = { ...EYE_R }; this.audio.hook();
     this.sim = falls(this.word) ? { x: 0, y: 0, th: 0, vx: 0, vy: 0, w: 0, idle: true } : new Hanging(this.word, this.nails); this.pieces = null; this.gone = ''; this.loose = this.fallBody = null;
     this.enter('hang'); this.ui.say('');
     this.ui.guide(null); if (falls(this.word)) return this.#nothingHolds(run);
@@ -258,7 +259,7 @@ export class Game {
     this.enter('hang', true); this.ui.askPull(null); this.ui.level(l); this.#safeFrame(true); st.picture.position.set(this.sim.x, this.sim.y, 0.02); st.picture.rotation.set(0, 0, this.sim.th); let left = this.word, out = ''; this.ui.tokens(left, 0, l.take);
     for (;;) {
       const free = this.nails.filter((n) => !out.includes(n.id)), id = await new Promise((r) => { this.pullNail = r; this.ui.askPull(free, true); }); this.pullNail = null; if (this.run !== run) return;
-      this.#lookAway(); this.unfollow(); this.ui.askPull(null); this.ui.say(''); this.recording = []; out += id;
+      this.#lookAway(); this.unfollow(); this.stage.unzoom(); this.ui.askPull(null); this.ui.say(''); this.recording = []; out += id;
       await this.#pull(id, out); const was = left; left = pull(was, id); const fell = left === ''; this.ui.pulled(was, id);
       if (this.pieces && !fell) this.#releaseAgain(was, id); else this.#release(left, fell);
       if (fell) { await this.wait(2.3); this.recorded = this.recording; this.recording = null; this.mode = 'won'; this.enterWonView(); this.ui.safeEnd(false, was, id); return; }
