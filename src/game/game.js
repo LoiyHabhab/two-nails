@@ -20,11 +20,16 @@ export class Game {
   // ---------- set-up ----------
   start(level) {
     this.run = null; this.waits.length = 0; this.auto = this.held = this.rewind = this.pulling = this.pieces = this.loose = this.fallBody = this.sim = this.recording = this.recorded = this.bits = null; this.speed = 1; this.easing = false; this.gone = ''; this.used = 0; this.hurry = false;
-    this.level = level; this.word = ''; this.fails = 0;
-    this.stage.setNails(level.nails); this.nails = level.nails;
-    this.end = { ...HOME }; this.shown = { ...HOME };
+    this.level = level; this.fails = 0; this.peeked = null;
+    this.stage.setNails(level.nails); this.nails = level.nails; this.#fresh();
     this.resetPicture(); this.enter('wind', true);
     this.ui.askPull(null); this.ui.level(level); this.ui.word(this.word, level.par);
+  }
+  /** The string as this level hands it over: loose, or already part wound. */
+  #fresh() {
+    const w = (this.word = this.level.start ?? ''); this.end = { ...HOME };
+    if (w) { const c = w.at(-1), n = this.nails.find((q) => q.id === nailOf(c)); this.end = { x: n.x + (c === n.id ? 0.95 : -0.95), y: Math.min(...this.nails.map((q) => q.y)) - 1.0 }; }
+    this.shown = { ...this.end }; this.used = 0;
   }
   enter(mode, snap = false) {
     this.mode = mode;
@@ -36,14 +41,14 @@ export class Game {
   refit(snap = true) { this.enter(this.mode, snap); }
   resetPicture() {
     const p = this.stage.picture; p.position.set(0, 0, 0.02); p.quaternion.identity(); p.userData.crack.value = 0; this.stage.shards.visible = false;
-    for (const n of this.stage.nails.values()) { n.mesh.visible = true; n.mesh.position.set(n.x, n.y, 0); n.mesh.rotation.set(0, 0, 0); this.stage.nailUniform.value[n.slot].z = 1; }
+    for (const n of this.stage.nails.values()) { n.mesh.visible = true; n.mesh.position.set(n.x, n.y, 0); n.mesh.rotation.set(0, 0, 0); n.mesh.scale.setScalar(1); this.stage.nailUniform.value[n.slot].z = 1; }
   }
 
   // ---------- time ----------
   wait(s) { return new Promise((r) => this.waits.push({ t: s, r })); }
   update(real) {
     const st = this.stage, dt = Math.min(real, 1 / 20);
-    const times = this.mode === 'wind' || this.mode === 'won' || this.rewind ? 1 : this.hurry ? 3 : 1, sdt = dt * this.speed; st.time += dt; this.tick += dt;
+    const times = this.mode === 'wind' || this.mode === 'won' || this.rewind ? 1 : this.hurry ? 4 : this.brisk ? 2 : 1, sdt = dt * this.speed; st.time += dt; this.tick += dt;
     for (const w of [...this.waits]) { w.t -= sdt * times; if (w.t <= 0) { this.waits.splice(this.waits.indexOf(w), 1); w.r(); } }
     if (this.mode === 'wind') this.#winding(dt);
     else if (this.rewind) this.#rewinding(dt);
@@ -83,11 +88,11 @@ export class Game {
   }
 
   // ---------- winding ----------
-  grab(px, py) {
+  grab(px, py, quiet = false) {
     if (this.mode !== 'wind' || this.auto) return false;
-    const w = this.stage.toWorld(px, py); this.held = { dx: this.end.x - w.x, dy: this.end.y - w.y, sx: px, sy: py }; this.ui.grabbed(); return true;
+    const w = this.stage.toWorld(px, py); this.held = { dx: this.end.x - w.x, dy: this.end.y - w.y, sx: px, sy: py }; if (!quiet) { this.#unpeek(); this.ui.grabbed(); } return true;
   }
-  drag(px, py) { if (!this.held) return; const w = this.stage.toWorld(px, py); this.moveTo({ x: w.x + this.held.dx, y: w.y + this.held.dy }); }
+  drag(px, py) { if (!this.held) return; if (Math.hypot(px - this.held.sx, py - this.held.sy) > 7) this.#unpeek(); const w = this.stage.toWorld(px, py); this.moveTo({ x: w.x + this.held.dx, y: w.y + this.held.dy }); }
   drop() { if (!this.held) return; this.held = null; if (this.nearRing()) this.hang(); }
   nearRing() { return Math.hypot(this.end.x - EYE_R.x, this.end.y - EYE_R.y) < SNAP; }
 
@@ -123,7 +128,7 @@ export class Game {
     const idle = !this.held && !this.auto && !this.calm ? 1 : 0;
     const e = { x: this.shown.x + Math.sin(this.bob * 1.3) * 0.03 * idle, y: this.shown.y + Math.sin(this.bob * 1.9) * 0.05 * idle };
     const reach = Math.hypot(e.x - EYE_L.x, e.y - EYE_L.y), sag = (this.word ? 0.07 : 0.10 + 0.28 * Math.exp(-reach * 0.25)) + this.pluck * 0.10 * Math.cos(this.tick * 46);
-    this.#draw(cord(this.word, EYE_L, e, this.nails, { zE: near ? 0.42 : 0.95, sag }), 0.36);
+    this.#draw((this.peeked && this.#peeking(dt, e)) || cord(this.word, EYE_L, e, this.nails, { zE: near ? 0.42 : 0.95, sag }), 0.36);
     s.halo.position.set(s.cap.position.x, s.cap.position.y, 1.3); s.halo.material.uniforms.a.value = this.held ? 0.25 : 1;
     s.ringGlow.position.set(EYE_R.x, EYE_R.y, 0.9); s.ringGlow.material.uniforms.a.value += ((this.word ? (near ? 1.5 : 0.8) : 0) - s.ringGlow.material.uniforms.a.value) * k * 0.4;
   }
@@ -139,9 +144,34 @@ export class Game {
     cap.quaternion.setFromUnitVectors(UP, D); cap.position.set(p[e], p[e + 1], p[e + 2]).addScaledVector(D, -0.36);
   }
 
+  // ---------- peeking: what would hold it without these nails? ----------
+  /** Which nail is under the finger, if any. */
+  nailAt(px, py) {
+    const at = (n) => { const q = this.stage.toScreen(n.x, n.y, 1.4); return Math.hypot(q.x - px, q.y - py); }, near = this.nails.reduce((a, b) => (at(b) < at(a) ? b : a));
+    const e = this.stage.toScreen(this.end.x, this.end.y), d = at(near); return d < 34 && d < Math.hypot(e.x - px, e.y - py) ? near.id : null;
+  }
+  peek(gone) {
+    if (this.mode !== 'wind' || this.auto || this.level.lesson) return; this.held = null;
+    if (this.peeked?.gone === gone && this.peeked.t < 2.4) { this.peeked.t = 9; return; }
+    this.#unpeek(); const left = pull(this.word, gone); this.peeked = { gone, left, t: 0, k: 0 }; this.audio.pop(); this.ui.hint(null); this.ui.peek(this.word, gone, left);
+  }
+  #unpeek() {
+    if (!this.peeked) return; for (const id of this.peeked.gone) this.#ghost(id, 0); this.peeked = null; this.ui.peekOver();
+  }
+  #ghost(id, k) { const n = this.stage.nails.get(id); n.mesh.position.z = 2.6 * k; n.mesh.scale.setScalar(Math.max(0.001, 1 - k)); this.stage.nailUniform.value[n.slot].z = 1 - k; }
+  #peeking(dt, e) {
+    const q = this.peeked; q.t += dt; const out = q.t > 2.9; q.k = Math.min(1, Math.max(0, q.k + (out ? -dt * 4.5 : dt * 3.6))); if (out && !q.k) { this.#unpeek(); return null; }
+    const k = smooth(q.k); for (const id of q.gone) this.#ghost(id, k);
+    const kept = this.nails.filter((n) => !q.gone.includes(n.id)), reach = Math.hypot(e.x - EYE_L.x, e.y - EYE_L.y);
+    const a = cord(this.word, EYE_L, e, this.nails, { zE: 0.95, sag: 0.07 }), b = cord(q.left, EYE_L, e, kept, { zE: 0.95, sag: q.left ? 0.1 : 0.5 + reach * 0.16 }), N = 260;
+    const A = resample(a.points, a.count, N), B = resample(b.points, b.count, N);
+    for (let i = 0; i < N; i++) if (B[i * 3 + 1] < 3.2) B[i * 3 + 2] += 0.75 * Math.min(1, (3.2 - B[i * 3 + 1]) * 3) * Math.min(1, i / 14);   // a loose string hangs in front of the frame
+    for (let i = 0; i < A.length; i++) A[i] += (B[i] - A[i]) * k; return { points: A, count: N };
+  }
+
   // ---------- winding by itself (keys, undo, hints) ----------
   autoWind(letter, after) {
-    if (this.mode !== 'wind' || this.auto) return; this.held = null;
+    if (this.mode !== 'wind' || this.auto) return; this.#unpeek(); this.held = null;
     const pts = this.#around(letter);
     this.auto = { pts, i: 0, after, from: this.word };
   }
@@ -159,13 +189,13 @@ export class Game {
     if (a.i >= a.pts.length) { this.auto = null; if (a.hook || a.from !== this.word) a.after?.(); }
   }
   undo() { if (this.word) { this.ui.hint(null); this.autoWind(inverse(this.word.at(-1))); } }
-  clear() { if (this.mode !== 'wind' || this.auto || !this.word) return; const next = () => { if (this.word) this.autoWind(inverse(this.word.at(-1)), next); }; next(); }
-  hint() { if (this.mode !== 'wind') return; this.ui.hint(nextStep(this.word, this.level), this.nails); }
+  clear() { if (this.mode !== 'wind' || this.auto || !this.word) return; if (this.level.start) { this.#unpeek(); this.#fresh(); this.ui.word(this.word, this.level.par); return; } const next = () => { if (this.word) this.autoWind(inverse(this.word.at(-1)), next); }; next(); }
+  hint() { if (this.mode !== 'wind') return; this.#unpeek(); this.ui.hint(nextStep(this.word, this.level), this.nails); }
 
   // ---------- hanging and pulling ----------
   async hang() {
     if (this.mode !== 'wind') return;
-    const run = (this.run = Symbol()); this.auto = this.held = null; this.ui.hint(null);
+    this.#unpeek(); const run = (this.run = Symbol()); this.auto = this.held = null; this.ui.hint(null);
     this.end = { ...EYE_R }; this.audio.hook();
     this.sim = falls(this.word) ? { x: 0, y: 0, th: 0, vx: 0, vy: 0, w: 0, idle: true } : new Hanging(this.word, this.nails); this.pieces = null; this.gone = ''; this.loose = this.fallBody = null;
     this.enter('hang'); this.ui.say('');
@@ -174,13 +204,13 @@ export class Game {
     if (this.level.lesson) return this.#lesson(run);
     const saved = this.sim, results = [];
     for (const [i, t] of this.level.tests.entries()) {
-      this.ui.testing(i); this.ui.say(`Pulling the ${[...t.gone].map((c) => NAMES[c]).join(' and ')} nail${t.gone.length > 1 ? 's' : ''}…`); this.recording = [];
+      this.brisk = i > 0 && this.level.tests.length > 2; this.ui.testing(i); this.ui.say(`Pulling the ${[...t.gone].map((c) => NAMES[c]).join(' and ')} nail${t.gone.length > 1 ? 's' : ''}…`); this.recording = [];
       await this.#pull(t.gone);
       const left = pull(this.word, t.gone), fell = left === '';      // the algebra speaks; the rest obeys
       this.ui.pulled(this.word, t.gone);
       this.#release(left, fell);
       await this.wait(fell ? 0.9 : i ? 1.5 : 2.3);
-      const ok = fell === t.fall; results.push(ok); this.ui.result(i, ok, fell); if (!ok) this.hurry = false;
+      const ok = fell === t.fall; results.push(ok); this.ui.result(i, ok, fell); if (!ok) this.hurry = this.brisk = false;
       if (!ok) {
         this.fails++; this.ui.say(this.#why(t, left, fell), 'bad'); await this.wait(fell ? 1.6 : 2.3);
         await this.#rewind(); return this.#backToWinding();
@@ -209,12 +239,13 @@ export class Game {
     return `Still up. The string is caught on the ${on.join(' and ')} nail.`;
   }
   #backToWinding() {
+    this.brisk = false;
     this.resetPicture(); this.loose = this.fallBody = this.sim = this.pieces = null; this.recording = null;
     this.end = { x: EYE_R.x + 0.25, y: EYE_R.y + 1.15 }; this.shown = { ...EYE_R }; this.enter('wind'); this.ui.word(this.word, this.level.par); this.ui.testing(-1);
-    this.ui.say(this.level.lesson ? 'Go over the nail first, then onto the ring.' : this.fails >= 1 ? 'Try another way round, or tap Hint for the next move.' : 'Take the end again and change the winding.');
+    this.ui.say(this.level.lesson ? 'Go over the nail first, then onto the ring.' : 'Tap a nail to see what holds the string without it.');
   }
-  #win() { this.mode = 'won'; this.stage.frame(BOX.fall, { top: 90, bottom: Math.min(290, this.stage.h * 0.38) }); this.audio.win(); this.ui.win(this.word.length, this.level); }
-  again() { if (this.mode !== 'won') return; this.word = ''; this.end = { ...HOME }; this.shown = { ...HOME }; this.fails = 0; this.recorded = null; this.resetPicture(); this.loose = this.fallBody = this.sim = this.pieces = null; this.enter('wind'); this.ui.level(this.level); this.ui.word('', this.level.par); }
+  #win() { this.mode = 'won'; this.brisk = false; this.stage.frame(BOX.fall, { top: 90, bottom: Math.min(290, this.stage.h * 0.38) }); this.audio.win(); this.ui.win(this.word.length, this.level); }
+  again() { if (this.mode !== 'won') return; this.#fresh(); this.fails = 0; this.recorded = null; this.resetPicture(); this.loose = this.fallBody = this.sim = this.pieces = null; this.enter('wind'); this.ui.level(this.level); this.ui.word(this.word, this.level.par); }
   async replay() { if (this.mode !== 'won' || this.rewind || !this.recorded) return; await this.#play(this.recorded, 0.28); this.enterWonView(); }
   enterWonView() { this.stage.frame(BOX.fall, { top: 90, bottom: Math.min(290, this.stage.h * 0.38) }); }
 

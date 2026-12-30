@@ -1,12 +1,16 @@
 import { Stage } from './scene/stage.js';
 import { Game } from './game/game.js';
 import { Audio } from './game/audio.js';
-import { LEVELS, LESSONS, NAMES, PICTURES } from './game/levels.js';
+import { LEVELS, CHAPTERS, LESSONS, NAMES, PICTURES, starsFor } from './game/levels.js';
 import { THEMES } from './scene/themes.js';
 import { NAIL_COLORS } from './scene/nails.js';
 import { nailOf, inverse } from './core/word.js';
 
-const bestOf = (l) => Number(store.get('best.' + l.rule)) || Infinity;
+const bestOf = (l) => Number(store.get('best.' + l.id)) || Infinity, gained = (l) => (bestOf(l) < Infinity ? starsFor(bestOf(l), l.par) : 0);
+const list = (ids) => { const n = [...ids].map((c) => NAMES[c]); return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n.at(-1) : n[0]; };
+const STAR = '<svg viewBox="0 0 24 24"><path d="m12 2.6 2.9 6.1 6.6.9-4.8 4.6 1.2 6.600L12 17.600l-5.9 3.2 1.2-6.600L2.5 9.600l6.6-.900z"/></svg>', starRow = (n) => [1, 2, 3].map((k) => STAR.replace('<svg', `<svg class="star${k <= n ? ' on' : ''}"`)).join('');
+const turns = (n) => `${n} turn${n === 1 ? '' : 's'}`;
+const ICON = { stay: '<svg viewBox="0 0 24 24"><path d="m5 10 7-6 7 6M4 10h16v10H4z"/></svg>', fall: '<svg viewBox="0 0 24 24"><path d="m7 9.5 13-3.5 2 9-13 3.500zM3 4v5m-1 5v5"/></svg>' };
 const $ = (id) => document.getElementById(id), body = document.body, canvas = $('view');
 const store = { get(k) { try { return localStorage.getItem('two-nails.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('two-nails.' + k, v); } catch { /* private mode */ } } };
 const calmQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -24,24 +28,27 @@ function paintUi(id) {
 const ui = {
   level(l) {
     $('rule').innerHTML = l.text; $('end').hidden = true; body.classList.remove('won');
-const many = l.nails.length > 2; $('tests').classList.toggle('many', many); $('name').textContent = l.lesson ? '' : `${l.index + 1}. ${l.title}`;
-    $('tests').innerHTML = l.tests.map((t) => { const names = [...t.gone].map((c) => NAMES[c]).join(' and '), end = t.fall ? 'falls' : 'stays'; return `<li aria-label="Pull ${names}: it ${end}">${[...t.gone].map(dot).join('')}<span>${many ? end : `Pull ${names}: ${end}`}</span></li>`; }).join('');
+    $('name').textContent = l.lesson ? '' : `Level ${l.index + 1}: ${l.title}`;
+    const row = (fall) => { const chips = l.tests.map((t, i) => (t.fall === fall ? `<button data-t="${i}" aria-label="See it without ${list(t.gone)}. It must ${fall ? 'fall' : 'hold'}.">${[...t.gone].map(dot).join('')}</button>` : '')).join(''); return chips && `<div class="${fall ? 'fall' : 'stay'}"><b>${ICON[fall ? 'fall' : 'stay']}Must ${fall ? 'fall' : 'hold'} without</b>${chips}</div>`; };
+    $('tests').className = l.tests.length > 6 ? 'many' : ''; $('tests').innerHTML = row(false) + row(true); this.coach = l.coach ? 'peek' : null;
     $('hint').classList.remove('nudge'); shownWord = '';
     body.classList.toggle('lesson', !!l.lesson); [...$('steps').children].forEach((i, k) => i.classList.toggle('on', k < (l.lesson ?? 3)));
-    this.guide(!!l.lesson); this.say(l.lesson === 1 ? 'Drag the end of the string over the nail, then onto the ring' : l.lesson ? 'Over the red nail, over the blue nail, then onto the ring' : l.index ? '' : 'Both nails must matter. Wind the string any way you like.');
+    this.guide(!!l.lesson); this.say(l.coach ? 'Someone began a trap. Tap the red nail to see what happens without it.' : l.index === 1 ? 'Tap a nail any time to see what happens without it.' : l.lesson === 1 ? 'Drag the end of the string over the nail, then onto the ring' : l.lesson ? 'Over the red nail, over the blue nail, then onto the ring' : '');
   },
   word(w, par) {
+    if (w !== shownWord) this.clearMarks();
     $('word').classList.toggle('long', w.length > 6); const keep = [...w].findIndex((c, i) => c !== shownWord[i]);
     $('word').innerHTML = [...w].map((c, i) => `<li class="${c === nailOf(c) ? 'cw' : 'ccw'}${w.length > shownWord.length && keep >= 0 && i >= keep ? ' new' : ''}" style="--c:${NAIL_COLORS[nailOf(c)]}" aria-label="${NAMES[nailOf(c)]} ${c === nailOf(c) ? 'clockwise' : 'anticlockwise'}">${TURN}</li>`).join('');
-    $('count').textContent = w ? `${w.length} winding${w.length > 1 ? 's' : ''}, par ${par}` : `Par ${par}`;
-    if (game?.mode === 'wind' && !game.level.lesson) { if (w && !shownWord) this.say('When you are ready, hook it on the glowing ring'); else if (!w && shownWord) this.say(''); }
+    $('count').innerHTML = `<span>${w ? turns(w.length) : ''}</span><span class="goal">${starRow(starsFor(w.length, par))}in ${par}</span>`;
+    if (game?.mode === 'wind' && !game.level.lesson) { if (this.coach === 'wind' && w === 'abAB') this.say('That is the trap. Now hook it on the glowing ring.'); else if (w && !shownWord && !game.level.start) this.say('Tap a nail to test it, or hook the end on the glowing ring'); }
     shownWord = w; this.buttons();
   },
   buttons() { const e = !shownWord; $('undo').disabled = $('clear').disabled = e; },
   /** A dotted path and a hand that shows the next move. */
   guide(on) { guideOn = on; handT = 0; if (!on) { $('guide').innerHTML = ''; $('hand').classList.remove('on'); } },
   drawGuide(dt) {
-    if (this.pull) return this.placePulls(); if (!guideOn) return; const g = game.guidePath(), hand = $('hand'); if (!g) { $('guide').innerHTML = ''; hand.classList.remove('on'); return; }
+    if (this.pull) return this.placePulls();
+    if (this.coach === 'peek' && game.mode === 'wind' && !game.peeked) { const q = game.stage.toScreen(game.nails[0].x, game.nails[0].y, 1.45), h = $('hand'); h.style.translate = `${q.x + 4}px ${q.y + 8}px`; h.classList.add('on', 'tap'); return; } if (!guideOn) return; const g = game.guidePath(), hand = $('hand'); if (!g) { $('guide').innerHTML = ''; hand.classList.remove('on'); return; }
     const p = g.map((q) => game.stage.toScreen(q.x, q.y, 0.9)); let len = 0; const at = p.map((q, i) => (len += i ? Math.hypot(q.x - p[i - 1].x, q.y - p[i - 1].y) : 0));
     $('guide').innerHTML = `<path d="M${p.map((q) => `${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join('L')}"/>`;
     if (game.held) { handT = -0.5; hand.classList.remove('on'); return; }
@@ -66,25 +73,40 @@ const many = l.nails.length > 2; $('tests').classList.toggle('many', many); $('n
   lessonDone(k, fell, id) {
     this.say(''); const other = NAMES[id === 'a' ? 'b' : 'a'];
     $('endTitle').textContent = k === 1 ? 'No nail, no picture' : fell ? 'Down it came' : 'Still up';
-    $('endText').textContent = k === 1 ? 'The string slipped free, so it fell. Now try it with two nails.' : (fell ? 'That time only one nail was holding it. ' : `The ${other} nail is still holding it. That is the normal way to hang a picture. `) + 'Can you wind the string so it falls whichever nail is pulled?';
-    $('next').textContent = k === 1 ? 'Two nails' : 'Try the trick'; for (const b of ['again', 'replay']) $(b).hidden = true; $('next').hidden = false; $('end').hidden = false; body.classList.add('won'); $('next').focus({ preventScroll: true });
+    $('endText').textContent = k === 1 ? 'The string slipped free, so it fell. Now try it with two nails.' : (fell ? 'That time only one nail was holding it. ' : `The ${other} nail is still holding it. That is the normal way to hang a picture. `) + 'Now for the fun part: set a trap, so it falls whichever nail is pulled.';
+    $('stars').hidden = true; $('next').textContent = k === 1 ? 'Two nails' : 'Set a trap'; for (const b of ['again', 'replay']) $(b).hidden = true; $('next').hidden = false; $('end').hidden = false; body.classList.add('won'); $('next').focus({ preventScroll: true });
   },
-  /** During a pull the trail shows why: that nail's turns go, then opposites cancel. */
+  // ----- peeking -----
+  clearMarks() { for (const b of $('tests').querySelectorAll('[data-t]')) { b.classList.remove('ok', 'bad'); b.querySelector('.mark')?.remove(); } },
+  mark(i, ok) { const b = $('tests').querySelector(`[data-t="${i}"]`); b.querySelector('.mark')?.remove(); b.classList.remove('ok', 'bad', 'now'); b.classList.add(ok ? 'ok' : 'bad'); b.insertAdjacentHTML('beforeend', MARK[ok ? 'ok' : 'bad']); },
+  peek(w, gone, left) {
+    const l = game.level, i = l.tests.findIndex((t) => t.gone === [...gone].sort().join('')), falls = left === ''; $('hand').classList.remove('on', 'tap'); body.classList.add('peeking');
+    if (i >= 0) this.mark(i, falls === l.tests[i].fall);
+    const all = [...$('tests').querySelectorAll('[data-t]')].every((b) => b.classList.contains('ok')), held = list([...new Set(left.toLowerCase())]);
+    this.say(!w ? 'Wind the string round a nail first.' : all ? 'Every check passes. Hook the end on the glowing ring!' : falls ? `Without ${list(gone)}, nothing holds the string. It would fall.` : `Without ${list(gone)}, ${held} still ${left.toLowerCase().replace(/(.)\1+/g, '$1').length > 1 && held.includes(' and ') ? 'hold' : 'holds'} the string.`, i < 0 ? '' : falls === l.tests[i].fall ? 'good' : 'bad');
+    this.pulled(w, gone);
+  },
+  peekOver() {
+    this.pk = (this.pk ?? 0) + 1; body.classList.remove('peeking'); const w = shownWord; shownWord = w; const li = [...$('word').children]; for (const e of li) e.classList.remove('gone', 'caught', 'new');
+    if (this.coach === 'peek') { this.coach = 'wind'; this.say('Blue still has it. Follow the dots: one turn back round blue.'); this.guide(true); }
+  },
+  /** The trail shows why: that nail's turns go, then opposites cancel. */
   async pulled(w, gone) {
+    const pk = (this.pk = (this.pk ?? 0) + 1);
     const li = [...$('word').children]; let live = [...w].map((c, i) => ({ c, el: li[i] }));
     for (const q of live) if (gone.includes(nailOf(q.c))) q.el?.classList.add('gone');
     live = live.filter((q) => !gone.includes(nailOf(q.c)));
-    await game.wait(0.45);
-    for (let k; (k = live.findIndex((q, i) => live[i + 1]?.c === inverse(q.c))) >= 0;) { live[k].el?.classList.add('gone'); live[k + 1].el?.classList.add('gone'); live.splice(k, 2); await game.wait(0.22); }
+    await game.wait(0.45); if (pk !== this.pk) return;
+    for (let k; (k = live.findIndex((q, i) => live[i + 1]?.c === inverse(q.c))) >= 0;) { live[k].el?.classList.add('gone'); live[k + 1].el?.classList.add('gone'); live.splice(k, 2); await game.wait(0.26); if (pk !== this.pk) return; }
     for (const q of live) q.el?.classList.add('caught');
   },
   say(t, cls = '') { const s = $('say'); s.textContent = t; s.className = cls; },
-  grabbed() { if ($('say').className || /Drag|Take|Try|Both|Over|Go|That/.test($('say').textContent)) this.say(''); },
+  grabbed() { if (this.coach === 'peek') { this.coach = 'wind'; this.guide(true); $('hand').classList.remove('on', 'tap'); this.say('Follow the dots: one turn back round blue.'); return; } if ($('say').className || /Drag|Take|Try|Both|Over|Go|That|Tap|Every|Without/.test($('say').textContent)) this.say(''); },
   mode(m) { body.classList.toggle('busy', m !== 'wind'); },
-  testing(i) { [...$('tests').children].forEach((li, k) => { li.classList.toggle('now', k === i); if (i < 0) { li.classList.remove('ok', 'bad'); li.querySelector('.mark')?.remove(); } }); if (i < 0 && game.fails >= 1) $('hint').classList.add('nudge'); },
-  result(i, ok) { const li = $('tests').children[i]; li.classList.remove('now'); li.classList.add(ok ? 'ok' : 'bad'); li.insertAdjacentHTML('beforeend', MARK[ok ? 'ok' : 'bad']); },
+  testing(i) { if (i <= 0) this.clearMarks(); for (const b of $('tests').querySelectorAll('[data-t]')) b.classList.toggle('now', +b.dataset.t === i); if (i < 0 && game.fails >= 2) $('hint').classList.add('nudge'); },
+  result(i, ok) { this.mark(i, ok); },
   rewinding() { },
-  pads(mode) { const h = innerHeight, hd = document.querySelector('header').offsetHeight - 34; return mode === 'fall' ? { top: Math.min(hd * 0.6, h * 0.12), bottom: Math.min(180, h * 0.24) } : { top: Math.min(hd, h * 0.24), bottom: mode === 'wind' ? Math.min(120, h * 0.18) : Math.min(196, h * 0.3) }; },
+  pads(mode) { const h = innerHeight, hd = document.querySelector('header').offsetHeight - (game?.level?.tests.length > 6 ? 6 : 34); return mode === 'fall' ? { top: Math.min(hd * 0.6, h * 0.12), bottom: Math.min(180, h * 0.24) } : { top: Math.min(hd, h * 0.32), bottom: mode === 'wind' ? Math.min(120, h * 0.18) : Math.min(196, h * 0.3) }; },
   hint(step, nails) {
     if (game?.level.lesson) return;
     const svg = $('arrows'); svg.innerHTML = ''; clearTimeout(this.ht); if (!step) return; $('hint').classList.remove('nudge');
@@ -96,14 +118,15 @@ const many = l.nails.length > 2; $('tests').classList.toggle('many', many); $('n
     this.say(step.undo ? `Unwind the last turn: back over the ${NAMES[step.nail]} nail, ${s > 0 ? 'clockwise' : 'anticlockwise'}.` : `Next: over the ${NAMES[step.nail]} nail, ${s > 0 ? 'clockwise' : 'anticlockwise'}.`);
     this.ht = setTimeout(() => { svg.innerHTML = ''; }, 9000);
   },
-win(n, l) {
-    const par = l.par, best = Math.min(n, bestOf(l)); store.set('best.' + l.rule, best); store.set('level', Math.min(LEVELS.length - 1, l.index + 1));
-    const next = LEVELS[l.index + 1], left = LEVELS.filter((q) => bestOf(q) === Infinity).length;
-    $('endTitle').textContent = !next && !left ? 'Master thief' : n === par ? 'Perfectly sabotaged' : 'Down it comes';
-    for (const b of ['again', 'replay']) $(b).hidden = false; $('again').classList.toggle('main', !next); $('next').hidden = !next; $('next').textContent = 'Next picture';
-    $('endText').textContent = n === par ? `${n} windings, and nobody can do it in fewer.` : `Solved in ${n} windings. It can be done in ${par}.`;
-    if (!next && !left) $('endText').textContent += ' That was every picture in the house.';
-    $('end').hidden = false; body.classList.add('won'); this.say(''); $(next ? 'next' : 'again').focus({ preventScroll: true });
+  win(n, l) {
+    const par = l.par, before = gained(l), got = starsFor(n, par); store.set('best.' + l.id, Math.min(n, bestOf(l))); const next = LEVELS[l.index + 1], done = LEVELS.filter((q) => gained(q)).length;
+    store.set('at', (next ?? l).id); const turned = next && next.chapter !== l.chapter;
+    $('endTitle').textContent = turned ? `${CHAPTERS[l.chapter].name}: done` : done === LEVELS.length ? 'Master thief' : got === 3 ? ['Down it goes', 'Perfect trap', 'Clean getaway'][l.index % 3] : 'Trap sprung';
+    const why = ['You built a trap: pull either nail, and the other lets go as well.', 'Out over both, back over both. That is the whole secret.', 'Take one nail away and the turns left on the other cancel out, one way against the other.'][l.index];
+    $('endText').textContent = (why ?? (got === 3 ? `${turns(n)}, and nobody can do it in fewer.` : '')) + (got < 3 ? ` It took ${turns(n)}. ${par} earns three stars.` : '') + (turned ? ` Next: ${CHAPTERS[next.chapter].name.toLowerCase()}, in a new room.` : done === LEVELS.length ? ' That was every picture in the house.' : '');
+    $('stars').innerHTML = starRow(got); $('stars').hidden = false; void before;
+    for (const b of ['again', 'replay']) $(b).hidden = false; $('again').classList.toggle('main', !next); $('again').textContent = got < 3 ? 'Try for 3 stars' : 'Hang it again'; $('next').hidden = !next; $('next').textContent = turned ? 'Next chapter' : 'Next picture';
+    $('end').hidden = false; body.classList.add('won'); this.coach = null; this.guide(false); this.say(''); $(next ? 'next' : 'again').focus({ preventScroll: true });
   },
 };
 
@@ -112,7 +135,7 @@ const forced = document.documentElement.dataset.tier;
 const tier = forced || (coarse ? (mem <= 3 || cores <= 4 ? 'low' : 'mid') : cores <= 4 ? 'mid' : 'high');
 const manual = !!window.__manual;
 const audio = new Audio(store.get('sound') === 'off');
-const asked = store.get('design'), design = THEMES[asked] ? asked : 'sun'; paintUi(design);
+const asked = store.get('design'), design = THEMES[asked] ? asked : store.get('learned') ? CHAPTERS[current().chapter].room : 'sun'; paintUi(design);
 
 async function boot() {
   const stage = new Stage(canvas, tier);
@@ -128,22 +151,23 @@ async function boot() {
 }
 
 function play(level) {
-  closePanels(); game.start(level); game.stage.setPainting(level.lesson ? null : PICTURES[level.index % PICTURES.length]); if (!level.lesson) { store.set('learned', '1'); store.set('level', level.index); }
+  closePanels(); game.start(level); game.stage.setPainting(level.lesson ? null : PICTURES[level.index % PICTURES.length]);
+  if (level.lesson) return; store.set('learned', '1'); store.set('at', level.id); if (!store.get('design')) window.__go?.(CHAPTERS[level.chapter].room, true);
 }
-const current = () => LEVELS[Math.min(LEVELS.length - 1, Math.max(0, Number(store.get('level')) || 0))];
+function current() { return LEVELS.find((l) => l.id === store.get('at')) ?? LEVELS[Math.min(LEVELS.length - 1, LEVELS.findLastIndex((l) => gained(l)) + 1)]; }
 const panels = [['menu', 'levels'], ['scenes', 'scene']];
 function closePanels(except) { for (const [p, b] of panels) if (p !== except) { $(p).hidden = true; $(b).setAttribute('aria-expanded', false); } }
 function togglePanel(p, b) { const open = $(p).hidden; closePanels(p); $(p).hidden = !open; $(b).setAttribute('aria-expanded', open); if (open) ui.say(''); return open; }
 function menu() {
-  const group = (title, n) => `<h2>${title}</h2><div>${LEVELS.filter((l) => l.nails.length === n).map((l) => { const b = bestOf(l); return `<button data-i="${l.index}" class="${b < Infinity ? 'done' : ''} ${b <= l.par ? 'par' : ''}" aria-label="Level ${l.index + 1}, ${l.title}${b < Infinity ? ', solved in ' + b : ''}" title="${l.title}" aria-current="${l === game.level}">${l.index + 1}</button>`; }).join('')}</div>`;
-  $('menu').innerHTML = group('Two nails', 2) + group('Three nails', 3) + group('Four nails', 4) + '<button class="wide" data-i="how">How to play</button>';
+  const total = LEVELS.reduce((a, l) => a + gained(l), 0);
+  $('menu').innerHTML = `<p>${STAR.replace('<svg', '<svg class="star on"')}${total} of ${LEVELS.length * 3} stars</p>` + CHAPTERS.map((c, i) => `<h2>${c.name}</h2><div>${LEVELS.filter((l) => l.chapter === i).map((l) => { const g = gained(l); return `<button data-i="${l.index}" class="${g ? 'done' : ''}" aria-label="Level ${l.index + 1}, ${l.title}${g ? `, ${g} of 3 stars` : ''}" title="${l.title}" aria-current="${l === game.level}">${l.index + 1}<span>${starRow(g)}</span></button>`; }).join('')}</div>`).join('') + '<button class="wide" data-i="how">How to play</button>';
 }
 /** Rooms: every design is the same game, so switching never loses your place. */
 function rooms(stage) {
   const el = $('scenes'), btn = $('scene'); let busy = false;
   const mark = () => [...el.children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === stage.themeId));
   el.innerHTML = Object.entries(THEMES).map(([id, t]) => `<button data-id="${id}"><i style="background:linear-gradient(135deg,${t.ui.bg} 50%,${t.rope[2] ?? t.rope[1]} 50%)"></i>${t.name}</button>`).join('');
-  const go = async (id) => { if (busy || id === stage.themeId) return; busy = true; try { await stage.setTheme(id); paintUi(id); store.set('design', id); mark(); game.refit(false); } finally { busy = false; } };
+  const go = async (id, auto) => { if (busy || id === stage.themeId) return; busy = true; try { await stage.setTheme(id); paintUi(id); if (!auto) store.set('design', id); mark(); game.refit(false); } finally { busy = false; } };
   btn.onclick = () => togglePanel('scenes', 'scene'); el.onclick = (e) => { const b = e.target.closest('button'); if (b) go(b.dataset.id); };
   canvas.addEventListener('pointerdown', () => closePanels()); addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanels(); }); mark(); window.__go = go;
 }
@@ -170,13 +194,14 @@ function loop(stage) {
 let lastTouch = performance.now();
 
 function input(stage) {
-  let id = null;
+  let id = null, tap = null;
   canvas.addEventListener('pointerdown', (e) => { audio.wake(); lastTouch = performance.now(); if (id !== null || (e.pointerType === 'mouse' && e.button)) return; e.preventDefault();
     if (!/wind|won/.test(game.mode) && !game.level.lesson) game.hurry = true;             // a tap hurries the pulls along
-    if (game.grab(e.clientX, e.clientY)) { id = e.pointerId; canvas.classList.add('held'); try { canvas.setPointerCapture(id); } catch { /* synthetic pointers */ } } });
+    const nail = game.mode === 'wind' && !game.level.lesson && game.nailAt(e.clientX, e.clientY); tap = nail ? { nail, x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
+    if (game.grab(e.clientX, e.clientY, !!nail)) { id = e.pointerId; canvas.classList.add('held'); try { canvas.setPointerCapture(id); } catch { /* synthetic pointers */ } } });
   canvas.addEventListener('pointermove', (e) => { lastTouch = performance.now();
-    if (e.pointerId === id) { for (const c of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) game.drag(c.clientX, c.clientY); } else if (e.pointerType === 'mouse' && !game.held) { stage.tilt.x += ((e.clientX / innerWidth - 0.5) * 2 - stage.tilt.x) * 0.06; stage.tilt.y += ((0.5 - e.clientY / innerHeight) * 2 - stage.tilt.y) * 0.06; } });
-  const up = (e) => { if (e.pointerId !== id) return; id = null; canvas.classList.remove('held'); game.drop(); };
+    if (e.pointerId === id) { for (const c of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) game.drag(c.clientX, c.clientY); } else if (e.pointerType === 'mouse' && !game.held) { canvas.style.cursor = game.mode === 'wind' && !game.level.lesson && game.nailAt(e.clientX, e.clientY) ? 'pointer' : ''; stage.tilt.x += ((e.clientX / innerWidth - 0.5) * 2 - stage.tilt.x) * 0.06; stage.tilt.y += ((0.5 - e.clientY / innerHeight) * 2 - stage.tilt.y) * 0.06; } });
+  const up = (e) => { if (e.pointerId !== id) return; id = null; canvas.classList.remove('held'); if (tap && e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 9 && e.timeStamp - tap.t < 500) { game.held = null; game.peek(tap.nail); return; } game.drop(); };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   for (const t of ['touchstart', 'touchmove', 'gesturestart', 'wheel', 'contextmenu', 'dblclick']) document.addEventListener(t, (e) => { if (e.cancelable && !e.target.closest?.('button,#menu')) e.preventDefault(); }, { passive: false });
   addEventListener('resize', () => { stage.resize(); game.refit(); });
@@ -188,6 +213,7 @@ function input(stage) {
   const on = (b, f) => $(b).addEventListener('click', () => { audio.wake(); lastTouch = performance.now(); f(); });
   on('undo', () => game.undo()); on('clear', () => game.clear()); on('hint', () => game.hint()); on('again', () => game.again()); on('replay', () => game.replay());
   on('next', () => play(game.level.lesson === 1 ? LESSONS[1] : game.level.lesson ? current() : LEVELS[game.level.index + 1])); on('skip', () => play(current()));
+  $('tests').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { audio.wake(); lastTouch = performance.now(); game.peek(game.level.tests[b.dataset.t].gone); } });
   on('levels', () => { if (togglePanel('menu', 'levels')) menu(); });
   $('menu').addEventListener('click', (e) => { const i = e.target.closest('button')?.dataset.i; if (i) play(i === 'how' ? LESSONS[0] : LEVELS[i]); });
   on('sound', () => { const m = !audio.muted; audio.mute(m); store.set('sound', m ? 'off' : 'on'); $('sound').setAttribute('aria-pressed', !m); });
