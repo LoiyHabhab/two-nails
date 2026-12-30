@@ -167,6 +167,6 @@ export function buildPicture(tex, { detail = 1, brass, painting = tex.painting, 
     const stem = add(new THREE.CylinderGeometry(0.05, 0.06, 0.16, 14), brass); stem.position.set(s * FRAME.eyeX, FRAME.eyeY - 0.2, FRAME.eyeZ);
     const seat = add(new THREE.CylinderGeometry(0.11, 0.13, 0.05, 20), brass); seat.position.set(s * FRAME.eyeX, FRAME.h / 2 + 0.01, FRAME.eyeZ);
   }
-  g.userData.glass = glassMesh;
+  g.userData.glass = glassMesh; g.userData.canvas = canvas;
   return g;
 }

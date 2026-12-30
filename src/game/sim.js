@@ -21,6 +21,16 @@ export const MAX_STRING = 30;
 const RUN = 2.4, MU = 0.3;
 const runLength = ({ a, b }) => Math.hypot(b.x - a.x, b.y - a.y);
 
+/** String needed from each ring to the first and last turn that holds, in the taut shape p. */
+function reach(p) {
+  const held = p.contacts.map((c, i) => (c.letters.length ? i : -1)).filter((i) => i >= 0), n = p.contacts.length, first = held[0] ?? 0, last = held.at(-1) ?? n - 1, arc = (c) => (c.sweep * (c.rIn + c.rOut)) / 2;
+  let a = runLength(p.runs[0]), b = runLength(p.runs[n]); for (let i = 0; i < first; i++) a += arc(p.contacts[i]) + runLength(p.runs[i + 1]); for (let i = n - 1; i > last; i--) b += arc(p.contacts[i]) + runLength(p.runs[i]);
+  let turn = 0; for (let i = first; i <= last && i < n; i++) turn += Math.max(0, p.contacts[i].sweep); return [a, b, turn, first, last];
+}
+const near = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+/** String lying on the nail between where it leaves the straight and the point where it is gripped. */
+const rolled = (c, heading, grip, side) => c.rIn * near(side * c.s * (heading + (c.s * Math.PI) / 2 - grip));
+
 /**
  * A picture on a string. The string is held where it is wound, so the strand to each ring has a
  * length of its own: it pulls when straight and hangs loose when not. Friction round the nails
@@ -29,7 +39,7 @@ const runLength = ({ a, b }) => Math.hypot(b.x - a.x, b.y - a.y);
 export class Hanging {
   constructor(word, nails, from = {}) {
     Object.assign(this, { word, nails, x: 0, y: 0, th: 0, vx: 0, vy: 0, w: 0, run: 0, tl: 0, tr: 0 }, from);
-    if (this.left === undefined) { const [S, E] = this.eyes(), p = taut(word, S, E, nails, WRAP); this.left = runLength(p.runs[0]) + 0.06; this.right = runLength(p.runs.at(-1)) + 0.06; }
+    if (this.left === undefined) { const [S, E] = this.eyes(), p = taut(word, S, E, nails, WRAP), [l, r] = reach(p); this.left = l + 0.06; this.right = r + 0.06; }
   }
   eyes() { return [eye(-1, this.x, this.y, this.th), eye(1, this.x, this.y, this.th)]; }
   step(dt) {
@@ -42,11 +52,12 @@ export class Hanging {
         const rx = ring.x - this.x, ry = ring.y - this.y, rate = -((this.vx - this.w * ry) * ux + (this.vy + this.w * rx) * uy);
         const T = Math.max(0, 2600 * over + 30 * rate); fx += T * ux; fy += T * uy; tq += T * (rx * uy - ry * ux); return T;
       };
-      const a = p.headings[0], b = p.headings.at(-1);
-      const tl = this.tl = pull(S, runLength(p.runs[0]), this.left, Math.cos(a), Math.sin(a));
-      const tr = this.tr = pull(E, runLength(p.runs.at(-1)), this.right, -Math.cos(b), -Math.sin(b));
+      const a = p.headings[0], b = p.headings.at(-1), [l0, r0, turn, first, last] = reach(p), g = this.grips;
+      // as the picture swings the string rolls on or off the nail, and that length counts
+      const needL = g ? l0 + rolled(p.contacts[first], p.headings[first], g[0], 1) : l0, needR = g ? r0 + rolled(p.contacts[last], p.headings[last + 1], g[1], -1) : r0; this.span = [needL, needR];
+      const tl = this.tl = pull(S, needL, this.left, Math.cos(a), Math.sin(a));
+      const tr = this.tr = pull(E, needR, this.right, -Math.cos(b), -Math.sin(b));
       if (this.run > 0) {
-        let turn = 0; for (const c of p.contacts) turn += Math.max(0, c.sweep);
         const grip = Math.exp(MU * turn), hold = 12 * (grip - 1), hi = Math.max(tl, tr), lo = Math.min(tl, tr);
         const d = Math.min(this.run, Math.max(0, hi - lo * grip - hold) * 0.12 * h, 14 * h);
         if (d > 0) { this.run -= d; if (tl > tr) { this.left += d; this.right -= d; } else { this.right += d; this.left -= d; } }
@@ -61,19 +72,25 @@ export class Hanging {
 }
 
 /** Work out, from the string as it was wound, what each side has to play with once nails are gone. */
-export function afterPull(word, gone, sim, path) {
+export function afterPull(word, gone, sim, path, cord) {
   const keep = new Set(survivors(word, gone)), nails = sim.nails.filter((n) => !gone.includes(n.id)), left = pull(word, gone);
   const anchors = path.contacts.map((c, i) => (c.letters.some((l) => keep.has(l)) ? i : -1)).filter((i) => i >= 0);
   const upTo = (k) => { let L = 0; for (let i = 0; i <= k; i++) { L += runLength(path.runs[i]); if (i < k) L += path.contacts[i].sweep * (path.contacts[i].rIn + path.contacts[i].rOut) / 2; } return L; };
-  const { x, y, th, vx, vy, w } = sim, pose = { x, y, th, vx, vy, w, run: RUN };
+  const { x, y, th, vx, vy, w } = sim, pose = { x, y, th, vx, vy, w, run: RUN }; let joints = [];
   if (anchors.length) {
     const first = anchors[0], last = anchors.at(-1), c = path.contacts[last];
     pose.left = Math.max(upTo(first), sim.left * (first ? 0 : 1)); pose.right = path.length - upTo(last) - c.sweep * (c.rIn + c.rOut) / 2 + 0.06;
+    if (cord) { // grip the string a little way into the first and last turns
+      const joint = (k) => { const i = cord.contact.indexOf(k), j = cord.contact.lastIndexOf(k), nip = Math.min(3, Math.floor((j - i) / 3)); return [i + nip, j - nip]; };
+      const at = (n, i) => Math.atan2(cord.points[i * 3 + 1] - n.y, cord.points[i * 3] - n.x), f = path.contacts[first]; joints = anchors.map(joint);
+      pose.grips = [at(f, joints[0][0]), at(c, joints.at(-1)[1])];
+      pose.left += rolled(f, path.headings[first], pose.grips[0], 1); pose.right += rolled(c, path.headings[last + 1], pose.grips[1], -1);
+    }
   }
   if (anchors.length) { // a hopeless tangle snags before it can let the picture down to the floor
     const most = Math.max(...nails.map((n) => n.y)) - FLOOR_Y - 9.2; const low = Math.min(pose.left, pose.right); if (low + pose.run > most) { pose.run = Math.max(0, most - low); if (low > most) { if (pose.left < pose.right) pose.left = most; else pose.right = most; } }
   }
-  return { left, nails, anchors, hang: left ? new Hanging(left, nails, pose) : null };
+  return { left, nails, anchors, joints, hang: left ? new Hanging(left, nails, pose) : null };
 }
 
 /** The fall: a box against floor, wall and skirting. */
@@ -133,7 +150,7 @@ export class Falling {
 export class Loose {
   constructor(points, count) {
     let len = 0; for (let i = 3; i < count * 3; i += 3) len += Math.hypot(points[i] - points[i - 3], points[i + 1] - points[i - 2], points[i + 2] - points[i - 1]);
-    const m = Math.max(10, Math.min(260, Math.round(len / 0.125))); this.m = m; this.p = resample(points, count, m); this.o = this.p.slice();
+    const m = Math.max(10, Math.min(400, Math.round(len / 0.125))); this.m = m; this.p = resample(points, count, m); this.o = this.p.slice();
     let L = 0; for (let i = 3; i < m * 3; i += 3) L += Math.hypot(this.p[i] - this.p[i - 3], this.p[i + 1] - this.p[i - 2], this.p[i + 2] - this.p[i - 1]);
     this.seg = this.seg0 = L / (m - 1); this.t = 0; this.free = false; this.still = false; this.calm = 0;
   }

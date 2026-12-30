@@ -1,0 +1,9 @@
+// Audit: hang every level's solution, do every pull, check the picture ends where the algebra says it should.
+import { createRequire } from 'module'; const require = createRequire('/'); const { chromium } = require('playwright');
+const b = await chromium.launch(); const p = await b.newPage(); p.on('pageerror',e=>console.log(e.message));
+await p.goto('http://localhost:5199/tools/blank.html'); await p.evaluate(()=>import('/src/game/sim.js')).catch(()=>{}); await p.waitForTimeout(1500);
+console.log(await p.evaluate(async()=>{ const {Hanging,afterPull}=await import('/src/game/sim.js'), {pull}=await import('/src/core/word.js'), {LEVELS}=await import('/src/game/levels.js'), {taut}=await import('/src/core/taut.js'), {WRAP}=await import('/src/scene/ropepath.js'), {SOLUTIONS,satisfies}=await import('/src/core/rules.js');
+  const out=[]; for(const l of LEVELS){ const w=SOLUTIONS[l.rule]; if(!satisfies(w,l.rule,l.ids)) out.push('WRONG '+l.rule); const h0=new Hanging(w,l.nails); for(let i=0;i<120;i++)h0.step(1/60); const [S,E]=h0.eyes(), path=taut(w,S,E,l.nails,WRAP); const r=[];
+    for(const t of l.tests){ const left=pull(w,t.gone); if((left==='')!==t.fall) r.push('MISMATCH'); if(t.fall){r.push(t.gone+':falls');continue} const a=afterPull(w,t.gone,h0,path), h=a.hang; let low=0,still=0; for(let i=0;i<240;i++){h.step(1/60); low=Math.min(low,h.y-2.8*Math.abs(Math.cos(h.th))-3.5*Math.abs(Math.sin(h.th))); if(Math.hypot(h.vx,h.vy)+Math.abs(h.w)>.05)still=i/60;}
+      r.push(`${t.gone}:low ${low.toFixed(1)} tilt ${(h.th*57).toFixed(0)} x ${h.x.toFixed(1)} t ${still.toFixed(1)}${a.anchors.length?'':' NOANCHOR'}${low<-14.2||!isFinite(low)?' FLOOR!':''}`); }
+    out.push(`${l.index+1} ${l.rule} par ${l.par} len ${path.length.toFixed(0)}/${l.string.toFixed(0)} pre ${(h0.th*57).toFixed(0)}° y ${h0.y.toFixed(1)} | ${r.join(' ; ')}`); } return out.join('\n'); })); await b.close();

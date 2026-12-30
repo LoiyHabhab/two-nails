@@ -41,13 +41,19 @@ export class Stage {
     this.fill = new THREE.DirectionalLight(0xc3d0e0, 0.3); this.fill.position.set(10, 20, 14); scene.add(this.fill);
     this.low = new THREE.PointLight(0xffd2a0, 260, 22, 2); this.low.position.set(-5, FLOOR_Y + 5.9, 9); scene.add(this.low);
     this.#halos(); this.#shards(); this.dust = buildDust(q.dust); scene.add(this.dust);
-    this.#dress(themeId);
+    this.hung = THEMES[themeId].painting; this.wanted = null; this.#dress(themeId);
     this.post = new Post(renderer, { samples: q.samples, dof: q.dof }); this.post.mOut.uniforms.expo.value = this.theme.expo;
     this.resize();
   }
+  /** Another picture for the frame; null means the room's own. */
+  async setPainting(name) {
+    this.wanted = name; const file = name ?? this.theme.painting; if (this.hung === file) return;
+    const t = await loadPainting(file, this.aniso).catch(() => null); if (!t || (this.wanted ?? this.theme.painting) !== file) return;
+    const old = this.tex.painting; this.tex.painting = t; this.picture.userData.canvas.material.map = t; this.hung = file; old.dispose();
+  }
   /** Swap the whole room for another design, keeping the game where it is. */
   async setTheme(id) {
-    const wasReady = this.tex.painting, p = await loadPainting(THEMES[id].painting, this.aniso); this.tex.painting = p; wasReady.dispose();
+    const wasReady = this.tex.painting, file = this.wanted ?? THEMES[id].painting, p = await loadPainting(file, this.aniso); this.hung = file; this.tex.painting = p; wasReady.dispose();
     const crack = this.picture.userData.crack.value, pos = this.picture.position.clone(), q = this.picture.quaternion.clone(), points = this.lastRope;
     for (const o of [this.room, this.picture, this.rope.group, this.cap, this.pegs]) this.scene.remove(o);
     const list = [...this.nails.values()].map(({ id: n, x, y }) => ({ id: n, x, y })); this.#dress(id); this.setNails(list);
@@ -99,6 +105,7 @@ export class Stage {
       mesh.position.set(n.x, n.y, 0); rose.position.set(n.x, n.y, 0); this.scene.add(mesh, rose);
       this.nails.set(n.id, { ...n, mesh, rose, slot: i }); this.nailUniform.value[i].set(n.x, n.y, 1);
     });
+    for (let i = list.length; i < 8; i++) this.nailUniform.value[i].set(0, -99, 0);
   }
   resize() {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;

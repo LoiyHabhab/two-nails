@@ -29,8 +29,9 @@ header{position:absolute;inset:0 0 auto;padding:calc(env(safe-area-inset-top) + 
 #say:empty{opacity:0;padding:0}
 #say.good{color:var(--good)}#say.bad{color:var(--bad)}
 footer{pointer-events:none;position:absolute;inset:auto 0 0;padding:44px 12px calc(env(safe-area-inset-bottom) + 12px);background:linear-gradient(rgb(var(--veil)/0.00),rgb(var(--veil)/0.72) 45%,rgb(var(--veil)/0.90));transition:opacity .3s,transform .3s}
-#trail{display:flex;align-items:center;justify-content:center;gap:12px;min-height:40px;margin-bottom:8px}
+#trail{display:flex;flex-wrap:wrap;row-gap:4px;align-items:center;justify-content:center;gap:12px;min-height:40px;margin-bottom:8px}
 #word{list-style:none;display:flex;gap:5px;margin:0;padding:0;flex-wrap:wrap;justify-content:center}
+#word.long{gap:3px}#word.long li{width:27px;height:27px}#word.long li svg{width:17px;height:17px}
 #word li{position:relative;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 34% 26%,#fff7 0 7%,#fff0 28%),var(--c);box-shadow:0 0 0 2px #d9a34f,0 2px 6px #000a;display:grid;place-items:center;transition:opacity .35s,transform .35s,margin .35s,width .35s}
 #word li svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 1px #0008)}
 #word li.ccw svg{transform:scaleX(-1)}
@@ -47,7 +48,7 @@ button:disabled{opacity:.4;cursor:default}
 nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #sound[aria-pressed=true] .off,#sound[aria-pressed=false] .on{display:none}
 #hint.nudge{animation:nudge 1.6s ease-in-out infinite}@keyframes nudge{50%{box-shadow:0 0 0 3px var(--gold)}}
-body.busy nav button:not(#scene,#sound){opacity:.4;pointer-events:none}
+body.busy nav button:not(#scene,#sound,#levels){opacity:.4;pointer-events:none}
 #rule{transition:opacity .35s}body.busy #rule{opacity:0}
 body.won footer{opacity:0;transform:translateY(20px);pointer-events:none}
 #end{pointer-events:none;position:absolute;inset:auto 0 0;padding:70px 20px calc(env(safe-area-inset-bottom) + 24px);text-align:center;background:linear-gradient(rgb(var(--veil)/0.00),rgb(var(--veil)/0.88) 45%);animation:rise .5s both}
@@ -63,6 +64,11 @@ body.won footer{opacity:0;transform:translateY(20px);pointer-events:none}
 @media(max-height:560px){#rule{font-size:22px;max-width:none}header{padding-top:10px}#tests{margin-top:6px}footer{padding-top:20px;display:flex;justify-content:space-between;align-items:center}#trail{margin:0}nav span{display:none}#say{bottom:74px}}
 @media(prefers-reduced-motion:reduce){*,*::before{animation-duration:.01s!important;transition-duration:.01s!important}#arrows .run{animation:none;stroke-dashoffset:0}#pulls i{animation:none}}
 
+#tests.many{gap:6px;margin-top:9px}#tests.many li{padding:4px 11px 4px 6px;gap:5px;font-size:13.5px}#tests.many .dot{width:15px;height:15px}#tests.many .mark{width:14px;height:14px}
+#menu{position:absolute;z-index:5;left:50%;translate:-50% 0;bottom:calc(env(safe-area-inset-bottom) + 72px);width:min(94vw,470px);max-height:calc(100% - 100px);overflow-y:auto;padding:14px;border-radius:20px;background:var(--chip);box-shadow:0 8px 34px #0006;touch-action:pan-y}
+#menu h2{margin:12px 2px 7px;font-size:15px;font-weight:600}#menu h2:first-child{margin-top:0}#menu div{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:7px}
+#menu button{position:relative;min-width:0;height:54px;padding:0;font-size:18px;font-weight:650;touch-action:pan-y}#menu button.done{background:var(--gold);color:var(--on)}#menu button.par::after{content:'★';position:absolute;top:3px;right:6px;font-size:11px}#menu button[aria-current=true]{outline:3px solid var(--ivory);outline-offset:-3px}#menu button.wide{width:100%;height:46px;font-size:15px;margin-top:12px}
+#name{margin:0 0 3px;font-size:14px;font-weight:600;opacity:.8}body.lesson #name,body.busy #name{display:none}
 /* first-time guide */
 #guide{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;transition:opacity .25s}
 #guide path{fill:none;stroke:var(--gold);stroke-width:5;stroke-linecap:round;stroke-dasharray:.1 13;opacity:.95}

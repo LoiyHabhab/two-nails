@@ -5,5 +5,6 @@ Wind a picture's string round the nails so that it stays up now and crashes when
 - `npm run dev`, `npm run build`, `npm test`
 - `src/core/` is exact algebra and the only thing that decides whether a picture falls. `src/game/sim.js` only animates the verdict.
 - `tools/minimal.js` re-checks pars; `tools/play.mjs` plays with real pointer or touch events; `tools/falls.mjs` checks landings; `tools/artifact.mjs` packs one offline HTML file.
+- `src/game/levels.js` holds the 23 levels in order. `tools/levels.mjs` hangs every solution and does every pull.
 - `src/scene/themes.js` holds the rooms. `tools/hangs.mjs` audits hanging physics over hundreds of windings.
 - Bake scripts need Python with numpy, scipy and opencv.
