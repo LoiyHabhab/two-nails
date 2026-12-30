@@ -1,7 +1,7 @@
 import { Stage } from './scene/stage.js';
 import { Game } from './game/game.js';
 import { Audio } from './game/audio.js';
-import { LEVELS, LESSONS, NAMES, PICTURES, proven } from './game/levels.js';
+import { LEVELS, LESSONS, NAMES, PICTURES } from './game/levels.js';
 import { THEMES } from './scene/themes.js';
 import { NAIL_COLORS } from './scene/nails.js';
 import { nailOf, inverse } from './core/word.js';
@@ -99,9 +99,9 @@ const many = l.nails.length > 2; $('tests').classList.toggle('many', many); $('n
 win(n, l) {
     const par = l.par, best = Math.min(n, bestOf(l)); store.set('best.' + l.rule, best); store.set('level', Math.min(LEVELS.length - 1, l.index + 1));
     const next = LEVELS[l.index + 1], left = LEVELS.filter((q) => bestOf(q) === Infinity).length;
-    $('endTitle').textContent = !next && !left ? 'Master thief' : n < par ? 'A new record' : n === par ? 'Perfectly sabotaged' : 'Down it comes';
+    $('endTitle').textContent = !next && !left ? 'Master thief' : n === par ? 'Perfectly sabotaged' : 'Down it comes';
     for (const b of ['again', 'replay']) $(b).hidden = false; $('again').classList.toggle('main', !next); $('next').hidden = !next; $('next').textContent = 'Next picture';
-    $('endText').textContent = n < par ? `${n} windings. The best we knew was ${par}!` : n === par ? (proven(l) ? `${n} windings, and nobody can do it in fewer.` : `${n} windings, the shortest answer known.`) : `Solved in ${n} windings. It can be done in ${par}.`;
+    $('endText').textContent = n === par ? `${n} windings, and nobody can do it in fewer.` : `Solved in ${n} windings. It can be done in ${par}.`;
     if (!next && !left) $('endText').textContent += ' That was every picture in the house.';
     $('end').hidden = false; body.classList.add('won'); this.say(''); $(next ? 'next' : 'again').focus({ preventScroll: true });
   },

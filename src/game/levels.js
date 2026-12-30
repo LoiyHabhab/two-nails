@@ -1,19 +1,20 @@
 import { SOLUTIONS, idsOf, testsFor, satisfies } from '../core/rules.js';
 import { inverse, nailOf } from '../core/word.js';
-import { taut } from '../core/taut.js';
 
 export const NAMES = { a: 'red', b: 'blue', c: 'green', d: 'amber' };
 /** Nails sit in an arch, far enough apart for a finger to pass between them. */
 export const LAYOUT = {
   1: [[0, 5.9]], 2: [[-1.9, 5.9], [1.9, 5.9]], 3: [[-2.35, 5.5], [0, 7.0], [2.35, 5.5]], 4: [[-2.95, 5.45], [-1.0, 7.0], [1.0, 7.0], [2.95, 5.45]],
 };
-const RINGS = [{ x: -2.6, y: 3 }, { x: 2.6, y: 3 }], WIND = { r0: 0.277, gap: 0.05, coil: 0.3 };
+/** Longest string any answer at par needs, over all of them (tools/count.cpp finds them, tools/strings.mjs winds them). */
+const LONGEST = { a: 10, ab: 11, 'a|b': 26.9, abc: 21.4, 'ac|bc': 30, 'ab|ac|bc': 35.1, 'b|ac': 35.3, abcd: 29.3, 'acd|bcd': 38.1, 'abd|acd|bcd': 42.9, 'bd|acd': 42.6, 'abc|abd|acd|bcd': 51,
+  'ac|bc|ad|bd': 42.5, 'bc|ad': 49.1, 'ac|bc|bd': 44.9, 'b|acd': 51.1, 'bc|bd|acd': 44.7, 'bc|abd|acd': 49.2, 'a|b|c': 60.2, 'ad|bd|cd': 65.7, 'c|ad|bd': 72.4, 'ac|ad|bd|cd': 72, 'abc|ad|bd|cd': 72.2, 'ac|bc|ad|bd|cd': 62.2, 'a|b|cd': 63.7 };
+const HAND = 4.5, LEAST = 30;                              // room to swing the end about
 
 export function makeLevel(rule, title, text) {
   const ids = idsOf(rule), par = SOLUTIONS[rule].length, nails = [...ids].map((id, i) => ({ id, x: LAYOUT[ids.length][i][0], y: LAYOUT[ids.length][i][1] }));
-  const length = taut(SOLUTIONS[rule], ...RINGS, nails, WIND).length;
   let known;
-  return { rule, title, text, ids, par, nails, tests: testsFor(rule, ids), string: Math.max(30, length * 1.3 + 3),
+  return { rule, title, text, ids, par, nails, tests: testsFor(rule, ids), string: Math.max(LEAST, LONGEST[rule] + HAND),
     get solutions() { return (known ??= par <= 6 && ids.length < 4 ? allShortest(rule, ids, par) : [SOLUTIONS[rule]]); } };
 }
 function allShortest(rule, ids, len) {
@@ -61,7 +62,5 @@ export const LEVELS = [
   ['ac|bc|ad|bd|cd', 'One exception', 'It falls when <b>any two</b> go, except <b>red and blue</b>.'],
   ['a|b|cd', 'Master thief', 'It falls when <b>red</b> goes, or <b>blue</b>, or <b>green and amber</b> together.'],
 ].map((l, i) => Object.assign(makeLevel(...l), { index: i }));
-/** Pars that exhaustive search has shown cannot be beaten (tools/minimal.js). */
-export const proven = (l) => l.par <= 8 || l.rule === 'a|b|c';
 /** The picture in the frame changes from level to level; null keeps the room's own. */
 export const PICTURES = [null, 'moon', 'balloon', 'lemons', 'painting1', 'blocks', 'hills'];

@@ -88,7 +88,7 @@ export function afterPull(word, gone, sim, path, cord) {
     }
   }
   if (anchors.length) { // a hopeless tangle snags before it can let the picture down to the floor
-    const most = Math.max(...nails.map((n) => n.y)) - FLOOR_Y - 9.2; const low = Math.min(pose.left, pose.right); if (low + pose.run > most) { pose.run = Math.max(0, most - low); if (low > most) { if (pose.left < pose.right) pose.left = most; else pose.right = most; } }
+    const most = Math.max(...nails.map((n) => n.y)) - FLOOR_Y - 11; const low = Math.min(pose.left, pose.right); if (low + pose.run > most) { pose.run = Math.max(0, most - low); if (low > most) { if (pose.left < pose.right) pose.left = most; else pose.right = most; } }
   }
   return { left, nails, anchors, joints, hang: left ? new Hanging(left, nails, pose) : null };
 }
