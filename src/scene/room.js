@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { patch, NORMAL_RG } from './patch.js';
 import { buildPicture, FRAME } from './picture.js';
 import { buildNail } from './nails.js';
+import { Rope } from './rope.js';
 
 export const FLOOR_Y = -9.4, SKIRT_H = 1.9, SKIRT_D = 0.34;
 
@@ -87,12 +88,12 @@ export function buildRoom(tex, { brass, detail, nailUniform, wide }) {
 
   const fg = new THREE.PlaneGeometry(W, 40); fg.rotateX(-Math.PI / 2); fg.translate(0, FLOOR_Y, 20);
   const fu = fg.attributes.uv; for (let i = 0; i < fu.count; i++) fu.setXY(i, fg.attributes.position.getX(i) / 7, fg.attributes.position.getZ(i) / 7);
-  const floor = new THREE.Mesh(fg, patch(new THREE.MeshStandardMaterial({ map: tex.floor, normalMap: tex.floorN, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.4 }), {
+  const floor = new THREE.Mesh(fg, patch(new THREE.MeshStandardMaterial({ color: 0xe2f0ee, map: tex.floor, normalMap: tex.floorN, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.4 }), {
     key: 'floor', vertexHead: 'varying vec3 vO;', vertex: { begin_vertex: 'vO=position;' }, fragmentHead: 'varying vec3 vO; uniform vec4 uFrame;', uniforms: { uFrame: frame },
     fragment: {
       '=normal_fragment_maps': NORMAL_RG,
       roughnessmap_fragment: 'roughnessFactor=clamp(texture2D(normalMap,vNormalMapUv).b*.9+.02+(fbm(vO.xz*.8)-.5)*.25,.12,1.);',
-      aomap_fragment: `float so=mix(.35,1.,smoothstep(.2,2.4,vO.z)); float fl=length(max(abs(vO.xz-vec2(uFrame.x,1.2))-vec2(3.,.4),0.)); so*=1.-.55*exp(-fl*1.6)*smoothstep(-5.,-6.8,uFrame.y);
+      aomap_fragment: `diffuseColor.rgb*=1.; float so=mix(.45,1.,smoothstep(.2,2.4,vO.z)); float fl=length(max(abs(vO.xz-vec2(uFrame.x,1.2))-vec2(3.,.4),0.)); so*=1.-.55*exp(-fl*1.6)*smoothstep(-5.,-6.8,uFrame.y);
         reflectedLight.indirectDiffuse*=so; reflectedLight.indirectSpecular*=so;`,
     },
   }));
@@ -103,9 +104,9 @@ export function buildRoom(tex, { brass, detail, nailUniform, wide }) {
     const p = buildPicture(tex, { detail, brass, glass: false, uv: s < 0 ? [0.66, 0.42, 0.33, 0.5] : [0.0, 0.16, 0.5, 0.62] });
     p.position.set(s * 11.6, -0.5, 0.02); g.add(p);
     const n = buildNail(s < 0 ? 'c' : 'd', brass); n.position.set(s * 11.6, 6.4, 0); g.add(n);
-    const pts = [[-FRAME.eyeX, 2.5, 0.3], [-1.3, 4.72, 0.45], [-0.2, 6.6, 0.5], [0, 6.68, 0.5], [0.2, 6.6, 0.5], [1.3, 4.72, 0.45], [FRAME.eyeX, 2.5, 0.3]].map((q) => new THREE.Vector3(q[0], q[1], q[2]));
-    const cord = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 90, 0.1, 10), new THREE.MeshStandardMaterial({ color: 0x8a6a42, roughness: 0.95 }));
-    cord.position.x = s * 11.6; cord.castShadow = true; g.add(cord);
+    const pts = [[-FRAME.eyeX, 2.5, 0.3], [-1.3, 4.72, 0.45], [-0.2, 7.1, 0.5], [0, 7.18, 0.5], [0.2, 7.1, 0.5], [1.3, 4.72, 0.45], [FRAME.eyeX, 2.5, 0.3]].map((q) => new THREE.Vector3(q[0], q[1], q[2]));
+    const line = new THREE.CatmullRomCurve3(pts, false, 'centripetal').getPoints(120), cord = new Rope({ samples: 160, sides: 10 });
+    cord.set(new Float32Array(line.flatMap((v) => [v.x + s * 11.6, v.y, v.z])), line.length); g.add(cord.group);
   }
   g.userData = { frame };
   return g;

@@ -15,7 +15,7 @@ export class Post {
     const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
     this.mDof = pass(`uniform sampler2D t; uniform sampler2D d; uniform vec2 px; uniform float near,far,focus,amount;
       float z(vec2 u){ float q=texture2D(d,u).r; return near*far/(far-q*(far-near)); }
-      float coc(float v){ return clamp((abs(v-focus)-1.6)*amount/v,0.,13.); }
+      float coc(float v){ return clamp((abs(v-focus)-3.4)*amount/v,0.,13.); }
       void main(){ float c=coc(z(vUv)); float R=max(c,3.); vec4 s=vec4(texture2D(t,vUv).rgb,1.); float phi=6.283*fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))));
         for(int i=0;i<20;i++){ float r=sqrt((float(i)+.5)/20.)*13., a=float(i)*2.39996+phi*.35; vec2 u=vUv+vec2(cos(a),sin(a))*r*px; float k=coc(z(u)); float w=smoothstep(r-1.5,r+1.5,min(k,max(c,k*step(z(u),z(vUv)-.5)))); s+=vec4(min(texture2D(t,u).rgb,vec3(12.)),1.)*w; }
         gl_FragColor=vec4(s.rgb/s.a,1.); }`, { t: t(), d: t(), px: v2(), near: { value: 1 }, far: { value: 1 }, focus: { value: 30 }, amount: { value: 90 } });
@@ -52,7 +52,7 @@ export class Post {
     let src = this.scene.texture;
     if (this.dof) {
       const u = this.mDof.uniforms; u.t.value = src; u.d.value = this.scene.depthTexture; u.px.value.set(1 / this.w, 1 / this.h);
-      u.near.value = camera.near; u.far.value = camera.far; u.focus.value = focus; u.amount.value = this.h * 0.055; this.#draw(this.mDof, this.blur); src = this.blur.texture;
+      u.near.value = camera.near; u.far.value = camera.far; u.focus.value = focus; u.amount.value = this.h * 0.045; this.#draw(this.mDof, this.blur); src = this.blur.texture;
     }
     let prev = src, pw = this.w, ph = this.h; const d = this.mDown.uniforms;
     this.mips.forEach(([x], i) => { d.t.value = prev; d.px.value.set(1 / pw, 1 / ph); d.cut.value = i ? 0 : 1.3; this.#draw(this.mDown, x); prev = x.texture; pw = x.width; ph = x.height; });

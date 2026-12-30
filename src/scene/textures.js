@@ -8,7 +8,7 @@ export async function loadTextures(aniso, onProgress = () => {}) {
   };
   const out = {}, names = Object.keys(list); let done = 0;
   await Promise.all(names.map(async (k) => {
-    const t = await loader.loadAsync(`${base}${list[k]}.webp`);
+    const t = await loader.loadAsync(window.__assets?.[list[k]] ?? `${base}${list[k]}.webp`);
     t.wrapS = t.wrapT = /painting|corner|crack/.test(k) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
     t.anisotropy = aniso;
     if (k === 'painting' || k === 'floor') t.colorSpace = THREE.SRGBColorSpace;

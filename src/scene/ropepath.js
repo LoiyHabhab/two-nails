@@ -4,7 +4,7 @@ import { taut, samplePath } from '../core/taut.js';
 import { SHANK } from './nails.js';
 
 export const ROPE_R = 0.112;
-export const WRAP = { r0: SHANK + ROPE_R, gap: 0.2, coil: 0.8 };
+export const WRAP = { r0: SHANK + ROPE_R, gap: 0.185, coil: 0.8 };
 export const EYE_Z = 0.36, BASE_Z = 0.34, STACK = 0.17;
 
 export function cord(word, S, E, nails, { zE = EYE_Z, sag = 0, step = 0.11 } = {}) {

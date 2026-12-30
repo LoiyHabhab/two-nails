@@ -1,0 +1,8 @@
+# Two Nails
+
+Wind a picture's string round the nails so that it stays up now and crashes when the chosen nail is pulled.
+
+- `npm run dev`, `npm run build`, `npm test`
+- `src/core/` is exact algebra and the only thing that decides whether a picture falls. `src/game/sim.js` only animates the verdict.
+- `tools/minimal.js` re-checks pars; `tools/play.mjs` plays with real pointer or touch events; `tools/falls.mjs` checks landings; `tools/artifact.mjs` packs one offline HTML file.
+- Bake scripts need Python with numpy, scipy and opencv.

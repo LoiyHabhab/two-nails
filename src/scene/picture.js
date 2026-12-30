@@ -51,11 +51,11 @@ function cartouche(height, size, detail) {
   const N = Math.round(84 * detail), pos = [], uv = [], idx = [], H = [];
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
     const u = i / N, v = j / N, h = height(u * 0.999, v); H.push(h);
-    pos.push(u * size, -v * size, 0.40 + h * 0.15 * size - (h < 0.09 ? 0.3 : 0)); uv.push(u, 1 - v);
+    pos.push(u * size, -v * size, 0.40 + h * 0.15 * size - 0.3 * (1 - Math.min(1, Math.max(0, (h - 0.03) / 0.09)))); uv.push(u, 1 - v);
   }
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
-    if (Math.max(H[a], H[b], H[c], H[d]) < 0.09) continue;
+    if (Math.max(H[a], H[b], H[c], H[d]) < 0.03) continue;
     idx.push(a, c, b, b, c, d);
   }
   const g = new THREE.BufferGeometry();
@@ -71,7 +71,9 @@ function gilding(normalMap, ao, key, repeat) {
     key, uniforms: { uAo: { value: ao } }, vertexHead: 'varying vec3 vO;', vertex: { begin_vertex: 'vO=position;' },
     fragmentHead: 'uniform sampler2D uAo; varying vec3 vO; float gAo; float gHi;',
     fragment: {
-      '=normal_fragment_maps': NORMAL_RG,
+      '=normal_fragment_maps': NORMAL_RG + (key === 'gildC' ? 'if(nmap.b<.10) discard;' : ''),
+      lights_physical_fragment: `vec3 dnx=dFdx(normal), dny=dFdy(normal); // calm the sparkle where detail is finer than a pixel
+        material.roughness=min(1.,sqrt(material.roughness*material.roughness+min(.22,.55*(dot(dnx,dnx)+dot(dny,dny)))));`,
       color_fragment: /* glsl */`
         vec3 cv=texture2D(uAo,vNormalMapUv).rgb; gAo=cv.r; gHi=smoothstep(.52,.80,cv.g);
         float n=fbm(vO.xy*2.3+vO.z), n2=fbm(vO.xy*9.+3.), n3=vnoise(vO.xy*46.);
@@ -131,8 +133,8 @@ export function buildPicture(tex, { detail = 1, brass, painting = tex.painting, 
       vertexHead: 'varying vec2 vG;', vertex: { begin_vertex: 'vG=uv;' }, fragmentHead: 'varying vec2 vG; uniform sampler2D uCrack; uniform float uBreak;',
       fragment: {
         normal_fragment_maps: `vec3 ck=texture2D(uCrack,vG).rgb; float rr=length((vG-vec2(.17,.20))*vec2(1.4,1.)); float on=uBreak*step(rr,uBreak*1.9);
-          normal=normalize(normal+vec3((ck.rg-.5)*.16,0.)*on);`,
-        opaque_fragment: 'gl_FragColor.rgb+=vec3(.80,.92,.90)*ck.b*on*(.42);',
+          normal=normalize(normal+vec3((ck.rg-.5)*.30,0.)*on);`,
+        opaque_fragment: 'gl_FragColor.rgb+=vec3(.80,.92,.90)*(ck.b*1.5+smoothstep(.12,.0,rr)*.10)*on;',
       },
     });
     glassMesh = new THREE.Mesh(new THREE.PlaneGeometry(iw, ih), mat); glassMesh.position.z = 0.2; glassMesh.renderOrder = 2; g.add(glassMesh);
