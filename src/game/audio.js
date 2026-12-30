@@ -33,6 +33,7 @@ export class Audio {
   unwrap() { this.hiss(480, 0.8, 0.09, 0.08, { a: 0.02 }); }
   hook() { this.tone(210, 0.05, 0.14, { to: 150 }); this.hiss(1500, 1, 0.025, 0.08); }
   taut() { this.tone(95, 0.16, 0.22, { to: 62 }); this.hiss(300, 0.8, 0.10, 0.10, { a: 0.02 }); }
+  tick() { this.tone(230, 0.03, 0.05); }
   pop() { this.tone(180, 0.07, 0.20, { to: 90 }); this.hiss(700, 0.7, 0.04, 0.12); }
   tinkle(v = 1) { this.hiss(1900, 2, 0.03, 0.05 * v); }
   whip() { this.hiss(380, 0.6, 0.30, 0.10, { to: 900, a: 0.12 }); }

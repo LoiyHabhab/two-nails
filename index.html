@@ -38,9 +38,11 @@
 <footer>
   <div id="trail"><ol id="word" aria-label="Your winding so far"></ol><span id="count"></span></div>
   <nav>
+    <button id="goHome"><svg viewBox="0 0 24 24"><path d="M4 11.500 12 4.500l8 7M6.500 10v9.500h11V10"/></svg><span>Home</span></button>
     <button id="undo"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4.5 12H15a5 5 0 0 1 0 10h-2"/></svg><span>Undo</span></button>
-    <button id="clear"><svg viewBox="0 0 24 24"><path d="M5 5v5h5M5.5 10a8 8 0 1 1-1 5"/></svg><span>Start over</span></button>
+    <button id="clear"><svg viewBox="0 0 24 24"><path d="M5 5v5h5M5.5 10a8 8 0 1 1-1 5"/></svg><span>Reset</span></button>
     <button id="hint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21.5h4M8.5 15c-2-1.3-3-3-3-5.5a6.5 6.5 0 0 1 13 0c0 2.5-1 4.2-3 5.5z"/></svg><span>Hint</span></button>
+    <button id="follow"><svg viewBox="0 0 24 24"><path d="M3 17c4 0 4-10 8.500-10s4 10 8 10"/><circle cx="11.500" cy="7" r="2.600" fill="currentColor"/></svg><span>Follow</span></button>
     <button id="look"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/></svg><span>One look</span></button>
     <button id="levels" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span>Levels</span></button>
     <button id="scene" aria-expanded="false" aria-controls="scenes"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="m4 16 5-5 4 4 2.5-2.5L20 17M15.5 9v.1"/></svg><span>Room</span></button>
@@ -50,6 +52,13 @@
 <div id="menu" role="group" aria-label="Choose a level" hidden></div>
 <div id="scenes" role="group" aria-label="Choose a room" hidden></div>
 <section id="end" hidden><div id="stars" aria-hidden="true"></div><h1 id="endTitle"></h1><p id="endText"></p><div><button id="next" class="main" hidden>Next</button><button id="again" class="main">Hang it again</button><button id="replay">Watch it fall slowly</button></div></section>
+<section id="home" hidden aria-label="Choose how to play">
+  <h1>Two Nails</h1>
+  <div>
+    <button id="goTrap" class="card"><svg viewBox="0 0 64 64" aria-hidden="true"><path class="s" d="M10 40 20 17h24M44 17c7-3 8 8 0 7L20 24c-8 1-8-9 0-7"/><path class="s d" d="m44 24 9 13"/><circle cx="20" cy="19" r="5" fill="#c4242c"/><circle cx="44" cy="20" r="5" fill="#1f55c8"/><path class="f" d="M5 41h54v18H5z"/></svg><span><b>Set a Trap</b><small>Wind the string so the picture falls when a nail is pulled.</small><em id="trapAt"></em></span></button>
+    <button id="goSafe" class="card"><svg viewBox="0 0 64 64" aria-hidden="true"><path class="s" d="M12 40 20 18l24 4 8 18M20 18l22-1"/><circle cx="20" cy="19" r="5" fill="#168a52"/><circle cx="44" cy="20" r="6.500" class="h"/><path class="n" d="m49 15 9-9m-3-2 5 5"/><path class="f" d="M5 41h54v18H5z"/><path class="k" d="m25 50 5 5 10-10"/></svg><span><b>Safe Hands</b><small>It is already wound. Pull nails out, but keep the picture up.</small><em id="safeAt"></em></span></button>
+  </div>
+</section>
 <div id="cut" aria-hidden="true"></div>
 <div id="load"><h1>Two Nails</h1><i><b id="bar"></b></i></div>
 <script type="module" src="/src/main.js"></script>

@@ -27,7 +27,7 @@ vec3 ropePos=rP+rRad*rr;
 `;
 
 export class Rope {
-  constructor({ samples = 512, sides = 18, radius = 0.112, hairs = 0, maxLen = 60, colors = ['#61401f', '#c39a61'] } = {}) {
+  constructor({ samples = 512, sides = 18, radius = 0.112, hairs = 0, maxLen = 60, colors = ['#61401f', '#c39a61'], shade = ['#fff3d8', '#61401f'] } = {}) {
     this.n = samples; this.radius = radius;
     this.data = new Float32Array(samples * 8);
     this.tex = new THREE.DataTexture(this.data, samples, 2, THREE.RGBAFormat, THREE.FloatType);
@@ -36,6 +36,7 @@ export class Rope {
       uPath: { value: this.tex }, uN: { value: samples }, uLen: { value: 1 }, uR: { value: radius },
       uTwist: { value: Math.PI * 2 / (radius * 9.5) },
       uDark: { value: new THREE.Color(colors[0]) }, uPale: { value: new THREE.Color(colors[1]) }, uThird: { value: new THREE.Color(colors[2] ?? colors[0]) }, uStripe: { value: colors[2] ? 1 : 0 },
+      uShade: { value: 0 }, uFrom: { value: new THREE.Color(shade[0]) }, uTo: { value: new THREE.Color(shade[1]) }, uGlow: { value: -99 },
     };
     const pos = new Float32Array(samples * (sides + 1) * 3), idx = [];
     for (let i = 0, k = 0; i < samples; i++) for (let j = 0; j <= sides; j++) {
@@ -55,7 +56,7 @@ export class Rope {
         '=beginnormal_vertex': PLACE + 'vec3 objectNormal = rRad; vS=rs; vPhi=rphi; vT=normalMatrix*rT; vA=normalMatrix*rA; vB=normalMatrix*rB;',
         '=begin_vertex': 'vec3 transformed = ropePos;',
       },
-      fragmentHead: LOBES + 'varying float vS; varying float vPhi; varying vec3 vT; varying vec3 vA; varying vec3 vB; float gCav; uniform vec3 uDark,uPale,uThird; uniform float uStripe;',
+      fragmentHead: LOBES + 'varying float vS; varying float vPhi; varying vec3 vT; varying vec3 vA; varying vec3 vB; float gCav; uniform vec3 uDark,uPale,uThird,uFrom,uTo; uniform float uStripe,uShade,uGlow,uLen;',
       fragment: {
         normal_fragment_begin: /* glsl */`
           float th=vPhi-vS*uTwist, lb=lobe(th), e=.02;
@@ -79,6 +80,8 @@ export class Rope {
           float n1=vnoise(vec2((q0*3.2+vS*.55/uR)*9.+st0*13., vS/uR*.55)), n2=vnoise(vec2(vS*1.3,st0*7.)), n3=vnoise(vec2(vS*9.,q0*2.+st0*5.));
           vec3 hemp=mix(uDark*1.6,uPale*1.35,clamp(.42+.55*(n1-.5)+.38*(n2-.5)+.25*(n3-.5),0.,1.));
           hemp=mix(hemp,uThird*(.75+.5*n1),uStripe*step(mod(st0+300.,3.),.5));
+          hemp=mix(hemp,mix(uFrom,uTo,smoothstep(.0,1.,vS/uLen))*(.82+.36*n1),uShade);
+          float back=uGlow-vS, glow=back>0.?exp(-back*back*.16):exp(back*6.); hemp=mix(hemp,vec3(1.,.17,.0),glow); totalEmissiveRadiance+=vec3(1.,.13,.0)*glow*.75+vec3(1.,.6,.2)*exp(-back*back*6.)*1.1;
           float cv=smoothstep(.66,.95,lobe(th0));
           diffuseColor.rgb=hemp*mix(vec3(.28,.24,.22),vec3(1.),cv);`,
         aomap_fragment: /* glsl */`

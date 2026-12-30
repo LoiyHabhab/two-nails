@@ -22,6 +22,7 @@ export class Game {
     this.run = null; this.waits.length = 0; this.auto = this.held = this.rewind = this.pulling = this.pieces = this.loose = this.fallBody = this.sim = this.recording = this.recorded = this.bits = null; this.speed = 1; this.easing = false; this.gone = ''; this.used = 0; this.hurry = false;
     this.level = level; this.fails = 0; this.peeked = null;
     this.stage.setNails(level.nails); this.nails = level.nails; this.#fresh(); this.look = this.held2 = null;
+    this.stage.shade(!!level.safe && !level.demo); this.trace = null;
     if (level.safe) return this.#safe();
     this.resetPicture(); this.enter('wind', true);
     this.ui.askPull(null); this.ui.level(level); this.ui.word(this.word, level.par);
@@ -257,7 +258,7 @@ export class Game {
     this.enter('hang', true); this.ui.askPull(null); this.ui.level(l); this.#safeFrame(true); st.picture.position.set(this.sim.x, this.sim.y, 0.02); st.picture.rotation.set(0, 0, this.sim.th); let left = this.word, out = ''; this.ui.tokens(left, 0, l.take);
     for (;;) {
       const free = this.nails.filter((n) => !out.includes(n.id)), id = await new Promise((r) => { this.pullNail = r; this.ui.askPull(free, true); }); this.pullNail = null; if (this.run !== run) return;
-      this.#lookAway(); this.ui.askPull(null); this.ui.say(''); this.recording = []; out += id;
+      this.#lookAway(); this.unfollow(); this.ui.askPull(null); this.ui.say(''); this.recording = []; out += id;
       await this.#pull(id, out); const was = left; left = pull(was, id); const fell = left === ''; this.ui.pulled(was, id);
       if (this.pieces && !fell) this.#releaseAgain(was, id); else this.#release(left, fell);
       if (fell) { await this.wait(2.3); this.recorded = this.recording; this.recording = null; this.mode = 'won'; this.enterWonView(); this.ui.safeEnd(false, was, id); return; }
@@ -275,6 +276,15 @@ export class Game {
   #releaseAgain(word, id) {
     const next = pullAgain(word, id, this.sim, this.pieces, this.held2); this.nailsLeft = next.nails; this.since = 0; this.pieces = next.parts; this.held2 = next.held; this.sim = next.hang;
   }
+  /** A glow runs along the string and calls out every turn it goes through, in order. */
+  follow() {
+    if (!this.last || this.fallBody) return; const marks = []; let L = 0;
+    const len = (a, i) => Math.hypot(a[i] - a[i - 3], a[i + 1] - a[i - 2], a[i + 2] - a[i - 1]), put = (from, to, letters) => letters.forEach((l, k) => marks.push({ s: from + ((to - from) * (k + 0.5)) / letters.length, l }));
+    if (this.pieces) this.pieces.forEach((p, i) => { const a = p instanceof Loose ? p.p : p, from = L; for (let k = 3; k < a.length; k += 3) L += len(a, k); if (i % 2) put(from, L, this.held2[(i - 1) / 2].letters); });
+    else { const c = this.last, at = c.path.contacts.map(() => [1e9, 0]); for (let i = 1; i < c.count; i++) { L += len(c.points, i * 3); const k = c.contact[i]; if (k !== null && k >= 0) { at[k][0] = Math.min(at[k][0], L); at[k][1] = L; } } at.forEach(([f, t], k) => put(f, t, c.path.contacts[k].letters)); }
+    this.trace = { s: 0, L, marks: marks.sort((a, b) => a.s - b.s), v: L / Math.min(8, Math.max(2.6, L / 6.5)) };
+  }
+  unfollow() { if (this.trace) { this.trace = null; this.ui.traced(null); } this.stage.rope.uniforms.uGlow.value = -99; }
   /** One look: the nail slides out and back, and the turns show what would be left. */
   glance(id) { this.#lookAway(); this.look = { id, t: 0 }; this.audio.pop(); }
   #lookAway() { if (this.look) { this.#ghost(this.look.id, 0); this.look = null; } }
@@ -333,6 +343,7 @@ export class Game {
     const s = this.stage; this.since = (this.since ?? 0) + dt;
     if (this.easing) { this.speed += (1 - this.speed) * Math.min(1, (dt / this.speed) * this.easing); if (this.speed > 0.97) { this.speed = 1; this.easing = false; } }
     if (this.pulling) this.#nailMotion(dt);
+    if (this.trace) { const q = this.trace; q.s += dt * q.v; this.stage.rope.uniforms.uGlow.value = q.s; while (q.marks.length && q.marks[0].s <= q.s) { this.audio.tick?.(); this.ui.traced(q.marks.shift().l); } if (q.s > q.L + 3) { this.unfollow(); } }
     if (this.look) { const q = this.look; q.t += dt; if (q.t > 2.6) this.#lookAway(); else this.#ghost(q.id, 0.62 * smooth(Math.min(q.t * 3, (2.6 - q.t) * 3))); }
     if (this.mode === 'won' && this.fallBody?.rest && this.loose?.still) return;
     const pic = s.picture;

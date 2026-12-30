@@ -66,8 +66,8 @@ export class Stage {
     this.fill.intensity = t.fill; this.low.intensity = t.low; if (this.post) this.post.mOut.uniforms.expo.value = t.expo;
     this.room = buildRoom(this.tex, { brass, detail: q.detail, nailUniform: this.nailUniform, wide: this.tier !== 'low', theme: t }); scene.add(this.room);
     this.picture = buildPicture(this.tex, { detail: q.detail, brass, frame: t.frame }); this.picture.position.z = 0.02; scene.add(this.picture);
-    this.rope = new Rope({ samples: q.rope, sides: q.sides, hairs: t.nail === 'peg' ? 0 : q.hairs, colors: t.rope }); scene.add(this.rope.group);
-    this.#endCap(brass); this.#pegs(t);
+    this.rope = new Rope({ samples: q.rope, sides: q.sides, hairs: t.nail === 'peg' ? 0 : q.hairs, colors: t.rope, shade: t.shade }); scene.add(this.rope.group);
+    this.rope.uniforms.uShade.value = this.shaded ? 1 : 0; this.#endCap(brass); this.#pegs(t);
     const c = new THREE.Color(t.ui.gold); for (const h of [this.halo, this.ringGlow]) h.material.uniforms.c.value.copy(c);
   }
   /** The loose end: a brass aglet and a little hook. */
@@ -97,6 +97,8 @@ export class Stage {
     this.shards = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0xbfd6cf, roughness: 0.05, metalness: 0.0, transparent: true, opacity: 0.38, side: THREE.DoubleSide, envMapIntensity: 2.6 }), n);
     this.shards.frustumCulled = false; this.shards.visible = false; this.scene.add(this.shards);
   }
+  /** Safe Hands draws the string light at one end and dark at the other, so strands can be told apart. */
+  shade(on) { this.shaded = on; this.rope.uniforms.uShade.value = on ? 1 : 0; this.rope.uniforms.uGlow.value = -99; }
   setNails(list) {
     for (const n of this.nails.values()) { this.scene.remove(n.mesh, n.rose); }
     this.nails.clear();
