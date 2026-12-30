@@ -4,12 +4,12 @@ import { taut, samplePath } from '../core/taut.js';
 import { SHANK } from './nails.js';
 
 export const ROPE_R = 0.112;
-export const WRAP = { r0: SHANK + ROPE_R, gap: 0.185, coil: 0.8 };
-export const EYE_Z = 0.36, BASE_Z = 0.34, STACK = 0.17;
+export const WRAP = { r0: SHANK + ROPE_R, gap: 0.05, coil: 0.3 };
+export const EYE_Z = 0.36, BASE_Z = 0.34, STACK = 0.215;
 
 export function cord(word, S, E, nails, { zE = EYE_Z, sag = 0, step = 0.11, spare = 0, sway = 0 } = {}) {
   const path = taut(word, S, E, nails, WRAP), p = samplePath(path, step), n = p.length;
-  const layers = Math.max(1, ...path.contacts.map((c) => c.layer + 1 + c.turns)), dz = Math.min(STACK, 0.8 / layers);
+  const layers = Math.max(1, ...path.contacts.map((c) => c.layer + 1 + c.turns)), dz = Math.min(STACK, 0.98 / layers);
   const zl = (l, end) => (l === null ? end : BASE_Z + l * dz);
   const z = new Float32Array(n), free = new Float32Array(n);
   const total = path.length;

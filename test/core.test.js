@@ -80,10 +80,10 @@ test('the drawn taut string always has the same word as the algebra', () => {
     const words = Object.values(SOLUTIONS).filter((w) => [...w.toLowerCase()].every((c) => ids.includes(c)));
     for (let i = 0; i < 4000; i++) words.push(randomWord(ids, Math.floor(rnd() * 13)));
     for (const w of words) {
-      const r = reduce(w), p = taut(r, S, E, nails, { r0: 0.26, gap: 0.17 }), pts = samplePath(p, 0.05);
+      const r = reduce(w), p = taut(r, S, E, nails, { r0: 0.277, gap: 0.05, coil: 0.3 }), pts = samplePath(p, 0.05);
       assert.equal(reduce(wordOfPath(pts, nails)), r, `${ids} ${w}`);
       for (const q of pts) assert.ok(Number.isFinite(q.x + q.y));
-      for (const q of pts) for (const n of nails) worst = Math.max(worst, 0.26 - Math.hypot(q.x - n.x, q.y - n.y));
+      for (const q of pts) for (const n of nails) worst = Math.max(worst, 0.277 - Math.hypot(q.x - n.x, q.y - n.y));
       let len = 0; for (let k = 1; k < pts.length; k++) len += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
       assert.ok(Math.abs(len - p.length) < 0.02 * p.length + 0.02, `${w} length ${len} ${p.length}`);
     }
@@ -104,7 +104,7 @@ test('while dragging anywhere: same word, and the string moves without jumps', (
         // the game keeps the finger off the nail itself
         if (nails.some((n) => Math.hypot(q.x - n.x, q.y - n.y) < 0.75)) { vx *= -1; vy *= -1; continue; }
         w = reduce(w + crossings(pos, q, nails)); pos = q;
-        const p = taut(w, S, pos, nails, { r0: 0.26, gap: 0.17 });
+        const p = taut(w, S, pos, nails, { r0: 0.277, gap: 0.05, coil: 0.3 });
         assert.equal(reduce(wordOfPath(samplePath(p, 0.05), nails)), w, `${ids} ${w} ${JSON.stringify(pos)}`);
         if (last !== null) { frames++; if (Math.abs(p.length - last) > 0.25 + Math.hypot(vx, vy)) jumps++; }
         last = p.length;
