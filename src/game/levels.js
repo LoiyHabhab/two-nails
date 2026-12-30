@@ -2,7 +2,7 @@ import { SOLUTIONS, idsOf, testsFor, satisfies } from '../core/rules.js';
 import { inverse, nailOf } from '../core/word.js';
 
 const Y = 5.9;
-export const LAYOUT = { 2: [[-1.9, Y], [1.9, Y]] };
+export const LAYOUT = { 1: [[0, Y]], 2: [[-1.9, Y], [1.9, Y]] };
 export const NAMES = { a: 'red', b: 'blue', c: 'green', d: 'amber' };
 
 export function makeLevel(rule, text) {
@@ -16,10 +16,16 @@ function allShortest(rule, ids, len) {
 }
 /** What a hint should say next: unwind, wind this letter, or hook it on. */
 export function nextStep(word, level) {
+  if (level.guide) level = { solutions: [level.guide] };
   let best = null, n = -1;
   for (const s of level.solutions) { let k = 0; while (k < word.length && word[k] === s[k]) k++; if (k > n) { n = k; best = s; } }
   if (n < word.length) return { undo: true, nail: nailOf(word.at(-1)), letter: inverse(word.at(-1)) };
   if (n === best.length) return { hook: true };
   return { letter: best[n], nail: nailOf(best[n]) };
 }
-export const LEVELS = [makeLevel('a|b', 'Hang the picture so that pulling <b>either nail</b> makes it fall.')];
+/** Two hands-on lessons: a nail holds the picture; with two, one is enough. The player does the pulling. */
+export const LESSONS = [
+  { ...makeLevel('a', 'Hang the picture on the nail.'), lesson: 1 },
+  { ...makeLevel('ab', 'Now hang it over <b>both</b> nails.'), lesson: 2, guide: 'ab' },
+];
+export const LEVELS = [makeLevel('a|b', 'Trick hang: it must fall when <b>either nail</b> is pulled.')];

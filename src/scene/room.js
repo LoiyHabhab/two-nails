@@ -7,6 +7,23 @@ import { Rope } from './rope.js';
 
 export const FLOOR_Y = -9.4, SKIRT_H = 1.9, SKIRT_D = 0.34;
 
+/** Walls described by a height and a colour function, so they stay sharp at any zoom. */
+const WALLS = {
+  plaster: `float wallH(vec2 p){ vec2 q=mat2(.8,.6,-.6,.8)*p; float w=fbm(p*.5); return fbm(p*.7)*.16+fbm(vec2(q.x*.9+w*3.,q.y*3.4))*.045+fbm(vec2(q.y*1.1+9.,q.x*4.-w*2.))*.028+vnoise(p*21.)*.0022; }
+    vec3 wallC(vec2 p,float big,float md,inout float r,inout float m){ r=.86+(md-.5)*.2; return mix(uB,uA,clamp(.25+big*.9+(md-.5)*.55,0.,1.)); }`,
+  concrete: `float wallH(vec2 p){ vec2 c=vec2(9.6,12.); vec2 g=abs(fract((p+vec2(4.8,2.2))/c)-.5)*c; float s=min(c.x*.5-g.x,c.y*.5-g.y); vec2 h=abs(g-vec2(c.x*.5-1.5,c.y*.5-1.5)); return fbm(p*1.1)*.05+vnoise(p*17.)*.003-.05*smoothstep(.07,.02,s)-.10*smoothstep(.17,.14,length(h))-.012*smoothstep(.90,.96,vnoise(p*5.+3.)); }
+    vec3 wallC(vec2 p,float big,float md,inout float r,inout float m){ r=.62+(md-.5)*.4; float d=vnoise(vec2(p.x*2.6,p.y*.3)); return mix(uB,uA,clamp(big*1.15+(md-.5)*.6+(d-.5)*.25,0.,1.)); }`,
+  paint: `float wallH(vec2 p){ return fbm(p*13.)*.0045+fbm(p*.4)*.05; }
+    vec3 wallC(vec2 p,float big,float md,inout float r,inout float m){ r=.50+(md-.5)*.1; return mix(uB,uA,.35+big*.7); }`,
+  brick: `const vec2 BR=vec2(2.25,.75);
+    vec4 brick(vec2 p){ float row=floor(p.y/BR.y); p.x+=mod(row,2.)*BR.x*.5+(h21(vec2(row,3.))-.5)*.12; vec2 id=vec2(floor(p.x/BR.x),row); vec2 f=(fract(p/BR)-.5)*BR; f+=(vec2(vnoise(p*3.7),vnoise(p*3.7+9.))-.5)*.06; vec2 d=BR*.5-.055-abs(f); return vec4(min(d.x,d.y),id,0.); }
+    float wallH(vec2 p){ vec4 b=brick(p); float e=smoothstep(-.02,.10,b.x); return e*(.12+.05*h21(b.yz)+fbm(p*4.5)*.05+vnoise(p*15.)*.010)+(1.-e)*fbm(p*8.)*.025; }
+    vec3 wallC(vec2 p,float big,float md,inout float r,inout float m){ vec4 b=brick(p); float e=smoothstep(-.01,.06,b.x), t=h21(b.yz+7.); r=.86; vec3 c=mix(uB,uA,clamp(t*.9+(md-.5)*.7,0.,1.)); c=mix(c,uB*.55,step(.88,t)*.8); c=mix(c,vec3(.62,.50,.42),.40*smoothstep(.55,.75,fbm(p*2.6+20.))); return mix(vec3(.40,.35,.30)*(.7+.5*md),c,e); }`,
+  panel: `float pd(vec2 p){ p.x=mod(p.x+6.4,12.8)-6.4; vec2 d=abs(p-vec2(0.,1.35))-vec2(5.5,8.0); return length(max(d,0.))+min(max(d.x,d.y),0.); }
+    float wallH(vec2 p){ float d=pd(p), a=abs(d); float h=.16*sqrt(max(0.,1.-pow((d+.02)/.15,2.)))+.07*smoothstep(.34,.24,a)+.05*sqrt(max(0.,1.-pow((d-.30)/.06,2.))); d+=.85; h+=.05*sqrt(max(0.,1.-pow(d/.07,2.))); return h+fbm(p*9.)*.0035; }
+    vec3 wallC(vec2 p,float big,float md,inout float r,inout float m){ float d=pd(p); r=.52+(md-.5)*.12; vec3 c=mix(uB,uA,.35+big*.75); float gl=max(smoothstep(.075,.055,abs(d-.30)),smoothstep(.08,.06,abs(d+.85))); float iv=smoothstep(.27,.25,abs(d)); c=mix(c,vec3(.90,.84,.76),iv); m=gl; r=mix(r,.32,gl); return mix(c,vec3(1.,.72,.34),gl); }`,
+};
+
 /** What the brass, gold and glass see: a dim room with tall windows on the left. */
 export function buildEnvironment(renderer) {
   const s = new THREE.Scene(), box = new THREE.BoxGeometry();
@@ -25,9 +42,13 @@ export function buildEnvironment(renderer) {
 }
 
 /** Sun through old glazing bars and a few leaves, as a soft projected image. */
-export function windowLight(size = 512) {
+export function windowLight(size = 512, base = '#3a3229') {
   const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'), k = size / 512;
-  x.scale(k, k); x.fillStyle = '#3a3229'; x.fillRect(0, 0, 512, 512);
+  x.scale(k, k); x.fillStyle = base === 'spot' ? '#0b0a09' : base; x.fillRect(0, 0, 512, 512);
+  if (base === 'spot') { // one gallery lamp
+    const g = x.createRadialGradient(262, 236, 30, 262, 236, 215); g.addColorStop(0, '#fff6e6'); g.addColorStop(0.55, '#e8d3b2'); g.addColorStop(0.86, '#4a3f33'); g.addColorStop(1, '#0b0a0900'); x.fillStyle = g; x.fillRect(0, 0, 512, 512);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
   x.filter = `blur(${7 * k}px)`;
   x.save(); x.translate(256, 256); x.transform(1, -0.16, 0.10, 1, 0, 0);
   for (let i = -2; i <= 2; i++) for (let j = -3; j <= 3; j++) {
@@ -44,7 +65,7 @@ export function windowLight(size = 512) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-export function buildRoom(tex, { brass, detail, nailUniform, wide }) {
+export function buildRoom(tex, { brass, detail, nailUniform, wide, theme }) {
   const g = new THREE.Group();
   const frame = { value: new THREE.Vector4(0, 0, 0, 0) };           // x, y, angle, gap from the wall
   const W = 60, top = 16, wh = top - (FLOOR_Y + SKIRT_H);
@@ -52,21 +73,24 @@ export function buildRoom(tex, { brass, detail, nailUniform, wide }) {
   wg.translate(0, top - wh / 2, 0);
   const TW = 4.3, TH = TW * 1.5, uv = wg.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, wg.attributes.position.getX(i) / TW + 0.5, wg.attributes.position.getY(i) / TH + 0.33);
+  const damask = theme.wall === 'damask', two = (theme.wallColor ?? ['#000', '#000']).map((c) => new THREE.Color(c));
   const wall = new THREE.Mesh(wg, patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, normalMap: tex.wall, normalScale: new THREE.Vector2(0.8, 0.8) }), {
-    key: 'wall', uniforms: { uFrame: frame, uNails: nailUniform },
+    key: 'wall' + theme.wall, uniforms: { uFrame: frame, uNails: nailUniform, uA: { value: two[0] }, uB: { value: two[1] } },
     vertexHead: 'varying vec3 vO;', vertex: { begin_vertex: 'vO=position;' },
     fragmentHead: `varying vec3 vO; uniform vec4 uFrame; uniform vec3 uNails[8]; float gOcc;
-      float boxD(vec2 p, vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.))+min(max(d.x,d.y),0.); }`,
+      float boxD(vec2 p, vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.))+min(max(d.x,d.y),0.); }
+      uniform vec3 uA,uB; ${damask ? '' : WALLS[theme.wall]}`,
     fragment: {
-      '=normal_fragment_maps': NORMAL_RG,
-      color_fragment: /* glsl */`
+      '=normal_fragment_maps': damask ? NORMAL_RG : 'float wh=wallH(vO.xy); vec2 we=vec2(max(.008,fwidth(vO.x)*.7),0.); vec3 wn=normalize(vec3(wh-wallH(vO.xy+we.xy),wh-wallH(vO.xy+we.yx),we.x)); normal=normalize((viewMatrix*vec4(wn,0.)).xyz);',
+      color_fragment: !damask ? 'float wr=.6; float wm=0.; float big=fbm(vO.xy*.22+4.), md=fbm(vO.xy*1.7); vec3 wc=wallC(vO.xy,big,md,wr,wm); diffuseColor.rgb=wc;' : /* glsl */`
         vec4 wt=texture2D(normalMap,vNormalMapUv);
         float mo=smoothstep(.36,.72,wt.b), big=fbm(vO.xy*.22+4.), md=fbm(vO.xy*1.7), fi=vnoise(vO.xy*vec2(9.,70.));
         vec3 ground=vec3(.022,.066,.050), silk=vec3(.075,.150,.105);
         ground*=.72+.62*big; silk*=.74+.6*big;
         diffuseColor.rgb=mix(ground,silk,mo)*(.86+.28*md)*(.93+.14*fi);
         diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.35,1.12,.72),.55*smoothstep(.45,.75,md*.6+big*.5)); // faded by the sun`,
-      roughnessmap_fragment: 'roughnessFactor=mix(.74,.40,mo)+(md-.5)*.16;',
+      roughnessmap_fragment: damask ? 'roughnessFactor=mix(.74,.40,mo)+(md-.5)*.16;' : 'roughnessFactor=wr;',
+      metalnessmap_fragment: damask ? '' : 'metalnessFactor=wm;',
       aomap_fragment: /* glsl */`
         float cs=cos(-uFrame.z), sn=sin(-uFrame.z); vec2 fp=vO.xy-uFrame.xy; fp=vec2(fp.x*cs-fp.y*sn, fp.x*sn+fp.y*cs);
         float fd=boxD(fp-vec2(.0,-.06),vec2(${(FRAME.w / 2 - 0.1).toFixed(2)},${(FRAME.h / 2 - 0.1).toFixed(2)})), near=exp(-uFrame.w*1.1);
@@ -78,9 +102,9 @@ export function buildRoom(tex, { brass, detail, nailUniform, wide }) {
   }));
   wall.receiveShadow = true; g.add(wall);
 
-  const paint = patch(new THREE.MeshStandardMaterial({ color: 0x16241d, roughness: 0.34 }), {
+  const paint = patch(new THREE.MeshStandardMaterial({ color: theme.skirt[0], roughness: theme.skirt[1] }), {
     key: 'skirt', vertexHead: 'varying vec3 vO;', vertex: { begin_vertex: 'vO=position;' }, fragmentHead: 'varying vec3 vO;',
-    fragment: { roughnessmap_fragment: 'float sk=fbm(vec2(vO.x*1.2,vO.y*9.)); roughnessFactor=.27+.25*sk; diffuseColor.rgb*=.8+.5*sk;' },
+    fragment: { roughnessmap_fragment: 'float sk=fbm(vec2(vO.x*1.2,vO.y*9.)); roughnessFactor=clamp(roughnessFactor-.07+.25*sk,.1,1.); diffuseColor.rgb*=.8+.5*sk;' },
   });
   const sh = new THREE.Shape([[0, 0], [SKIRT_D, 0], [SKIRT_D, 1.18], [SKIRT_D - 0.03, 1.22], [SKIRT_D - 0.03, 1.27], [SKIRT_D - 0.0, 1.31], [SKIRT_D - 0.02, 1.38], [SKIRT_D - 0.10, 1.46], [SKIRT_D - 0.17, 1.6], [SKIRT_D - 0.19, 1.72], [SKIRT_D - 0.15, 1.76], [SKIRT_D - 0.15, 1.84], [SKIRT_D - 0.2, SKIRT_H], [0, SKIRT_H]].map((p) => new THREE.Vector2(...p)));
   const sg = new THREE.ExtrudeGeometry(sh, { depth: W, bevelEnabled: false }); sg.rotateY(-Math.PI / 2); sg.translate(W / 2, FLOOR_Y, 0);
@@ -88,11 +112,13 @@ export function buildRoom(tex, { brass, detail, nailUniform, wide }) {
 
   const fg = new THREE.PlaneGeometry(W, 40); fg.rotateX(-Math.PI / 2); fg.translate(0, FLOOR_Y, 20);
   const fu = fg.attributes.uv; for (let i = 0; i < fu.count; i++) fu.setXY(i, fg.attributes.position.getX(i) / 7, fg.attributes.position.getZ(i) / 7);
-  const floor = new THREE.Mesh(fg, patch(new THREE.MeshStandardMaterial({ color: 0xe2f0ee, map: tex.floor, normalMap: tex.floorN, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.4 }), {
-    key: 'floor', vertexHead: 'varying vec3 vO;', vertex: { begin_vertex: 'vO=position;' }, fragmentHead: 'varying vec3 vO; uniform vec4 uFrame;', uniforms: { uFrame: frame },
+  const oak = theme.floor[0] === 'oak';
+  const floor = new THREE.Mesh(fg, patch(new THREE.MeshStandardMaterial({ color: new THREE.Color(theme.floor[1]).multiplyScalar(theme.floor[2] ?? 1), envMapIntensity: theme.floor[3] ?? 1, map: oak ? tex.floor : null, normalMap: tex.floorN, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.4 }), {
+    key: 'floor' + theme.floor[0], vertexHead: 'varying vec3 vO;', vertex: { begin_vertex: 'vO=position;' }, fragmentHead: 'varying vec3 vO; uniform vec4 uFrame;', uniforms: { uFrame: frame },
     fragment: {
-      '=normal_fragment_maps': NORMAL_RG,
-      roughnessmap_fragment: 'roughnessFactor=clamp(texture2D(normalMap,vNormalMapUv).b*.9+.02+(fbm(vO.xz*.8)-.5)*.25,.12,1.);',
+      '=normal_fragment_maps': oak ? NORMAL_RG : 'vec4 nmap=vec4(0.);',
+      color_fragment: oak ? '' : 'float fc=fbm(vO.xz*.7), fs=fbm(vO.xz*5.); vec2 tl=abs(fract(vO.xz/7.)-.5)*7.; float seam=smoothstep(.03,.0,3.5-max(tl.x,tl.y)); diffuseColor.rgb*=(.72+.5*fc+.12*fs)*(1.-.6*seam);',
+      roughnessmap_fragment: !oak ? 'roughnessFactor=clamp(.20+.30*fc,.08,1.);' : 'roughnessFactor=clamp(texture2D(normalMap,vNormalMapUv).b*.9+.02+(fbm(vO.xz*.8)-.5)*.25,.12,1.);',
       aomap_fragment: `diffuseColor.rgb*=1.; float so=mix(.45,1.,smoothstep(.2,2.4,vO.z)); float fl=length(max(abs(vO.xz-vec2(uFrame.x,1.2))-vec2(3.,.4),0.)); so*=1.-.55*exp(-fl*1.6)*smoothstep(-5.,-6.8,uFrame.y);
         reflectedLight.indirectDiffuse*=so; reflectedLight.indirectSpecular*=so;`,
     },
@@ -100,7 +126,7 @@ export function buildRoom(tex, { brass, detail, nailUniform, wide }) {
   floor.receiveShadow = true; g.add(floor);
 
   // neighbours on the same wall, seen at the edges of a wide screen
-  if (wide) for (const s of [-1, 1]) {
+  if (wide && theme.neighbours) for (const s of [-1, 1]) {
     const p = buildPicture(tex, { detail, brass, glass: false, uv: s < 0 ? [0.66, 0.42, 0.33, 0.5] : [0.0, 0.16, 0.5, 0.62] });
     p.position.set(s * 11.6, -0.5, 0.02); g.add(p);
     const n = buildNail(s < 0 ? 'c' : 'd', brass); n.position.set(s * 11.6, 6.4, 0); g.add(n);

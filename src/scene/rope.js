@@ -27,7 +27,7 @@ vec3 ropePos=rP+rRad*rr;
 `;
 
 export class Rope {
-  constructor({ samples = 512, sides = 18, radius = 0.112, hairs = 0, maxLen = 60 } = {}) {
+  constructor({ samples = 512, sides = 18, radius = 0.112, hairs = 0, maxLen = 60, colors = ['#61401f', '#c39a61'] } = {}) {
     this.n = samples; this.radius = radius;
     this.data = new Float32Array(samples * 4);
     this.tex = new THREE.DataTexture(this.data, samples, 1, THREE.RGBAFormat, THREE.FloatType);
@@ -35,6 +35,7 @@ export class Rope {
     const u = this.uniforms = {
       uPath: { value: this.tex }, uN: { value: samples }, uLen: { value: 1 }, uR: { value: radius },
       uTwist: { value: Math.PI * 2 / (radius * 9.5) },
+      uDark: { value: new THREE.Color(colors[0]) }, uPale: { value: new THREE.Color(colors[1]) }, uThird: { value: new THREE.Color(colors[2] ?? colors[0]) }, uStripe: { value: colors[2] ? 1 : 0 },
     };
     const pos = new Float32Array(samples * (sides + 1) * 3), idx = [];
     for (let i = 0, k = 0; i < samples; i++) for (let j = 0; j <= sides; j++) {
@@ -54,7 +55,7 @@ export class Rope {
         '=beginnormal_vertex': PLACE + 'vec3 objectNormal = rRad; vS=rs; vPhi=rphi; vT=normalMatrix*rT; vA=normalMatrix*rA; vB=normalMatrix*rB;',
         '=begin_vertex': 'vec3 transformed = ropePos;',
       },
-      fragmentHead: LOBES + 'varying float vS; varying float vPhi; varying vec3 vT; varying vec3 vA; varying vec3 vB; float gCav;',
+      fragmentHead: LOBES + 'varying float vS; varying float vPhi; varying vec3 vT; varying vec3 vA; varying vec3 vB; float gCav; uniform vec3 uDark,uPale,uThird; uniform float uStripe;',
       fragment: {
         normal_fragment_begin: /* glsl */`
           float th=vPhi-vS*uTwist, lb=lobe(th), e=.02;
@@ -76,9 +77,10 @@ export class Rope {
         color_fragment: /* glsl */`
           float th0=vPhi-vS*uTwist; float st0=floor((th0+SEG*.5)/SEG); float q0=lobeT(th0)/(SEG*.5);
           float n1=vnoise(vec2((q0*3.2+vS*.55/uR)*9.+st0*13., vS/uR*.55)), n2=vnoise(vec2(vS*1.3,st0*7.)), n3=vnoise(vec2(vS*9.,q0*2.+st0*5.));
-          vec3 hemp=mix(vec3(.38,.235,.105),vec3(.74,.56,.33),clamp(.42+.55*(n1-.5)+.38*(n2-.5)+.25*(n3-.5),0.,1.));
+          vec3 hemp=mix(uDark*1.6,uPale*1.35,clamp(.42+.55*(n1-.5)+.38*(n2-.5)+.25*(n3-.5),0.,1.));
+          hemp=mix(hemp,uThird*(.75+.5*n1),uStripe*step(mod(st0+300.,3.),.5));
           float cv=smoothstep(.66,.95,lobe(th0));
-          diffuseColor.rgb=hemp*mix(vec3(.30,.22,.16),vec3(1.),cv);`,
+          diffuseColor.rgb=hemp*mix(vec3(.28,.24,.22),vec3(1.),cv);`,
         aomap_fragment: /* glsl */`
           reflectedLight.indirectDiffuse*=mix(.35,1.,gCav); reflectedLight.directDiffuse*=mix(.6,1.,gCav);
           // light bleeding through loose fibre at the rim
@@ -113,7 +115,7 @@ export class Rope {
     g.setAttribute('hair', new THREE.InstancedBufferAttribute(a, 4));
     g.setAttribute('seed', new THREE.InstancedBufferAttribute(b, 2));
     g.instanceCount = count;
-    const m = patch(new THREE.MeshStandardMaterial({ color: 0xd9b987, roughness: 0.8, side: THREE.DoubleSide }), {
+    const m = patch(new THREE.MeshStandardMaterial({ color: u.uPale.value.clone().multiplyScalar(1.25), roughness: 0.8, side: THREE.DoubleSide }), {
       uniforms: u, key: 'ropeFuzz',
       vertexHead: LOBES + PATH + 'attribute vec4 hair; attribute vec2 seed;',
       vertex: {
@@ -134,7 +136,7 @@ export class Rope {
 
   /** Feed the centre line: flat array xyz of any count, resampled evenly by length. */
   set(points, count) {
-    const { data, n } = this, acc = (this.acc ??= new Float32Array(4096));
+    const { data, n } = this, acc = (this.acc ??= new Float32Array(8192));
     acc[0] = 0;
     for (let i = 1, a = 3; i < count; i++, a += 3)
       acc[i] = acc[i - 1] + Math.hypot(points[a] - points[a - 3], points[a + 1] - points[a - 2], points[a + 2] - points[a - 1]);

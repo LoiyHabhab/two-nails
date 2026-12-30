@@ -1,7 +1,7 @@
 <!doctype html><meta name=viewport content="width=device-width"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{width:100%;height:100%;display:block}</style><canvas id=c></canvas>
 <script type=module>
 import {Stage,FRAME} from './src/scene/stage.js'; import {cord} from './src/scene/ropepath.js';
-const q=new URLSearchParams(location.search); const s=new Stage(c,q.get('t')||'high'); await s.load();
+const q=new URLSearchParams(location.search); const s=new Stage(c,q.get('t')||'high'); await s.load(undefined,q.get('d')||'manor');
 const nails=[{id:'a',x:-1.9,y:5.9},{id:'b',x:1.9,y:5.9}]; s.setNails(nails);
 const S={x:-2.6,y:3.0},E={x:2.6,y:3.0}; const k=cord(q.get('w')??'abAB',S,E,nails); s.rope.set(k.points,k.count);
 s.cap.visible=s.halo.visible=s.ringGlow.visible=false;

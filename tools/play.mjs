@@ -5,18 +5,19 @@ const [,, dir, size, dpr, touch, tier, ...script] = process.argv; const [w,h] = 
 const b = await chromium.launch({ args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'] });
 const c = await b.newContext({ viewport:{width:w,height:h}, deviceScaleFactor:+dpr, hasTouch: touch==='1', isMobile: touch==='1' }); const p = await c.newPage();
 p.on('console', m=>['error','warning'].includes(m.type())&&!/GPU stall/.test(m.text())&&console.log(m.text().slice(0,1800))); p.on('pageerror',e=>console.log('ERR',e.stack?.slice(0,700)));
-await p.addInitScript(t=>{window.__manual=true; document.addEventListener('DOMContentLoaded',()=>{}); Object.defineProperty(window,'__t',{value:t}); const o=new MutationObserver(()=>{if(document.documentElement){document.documentElement.dataset.tier=t;o.disconnect()}});o.observe(document,{childList:true})}, tier);
+await p.addInitScript(t=>{window.__manual=true; const d=t.split(':'); if(d[1]) try{localStorage.setItem('two-nails.design',d[1])}catch{}; if(d[2]!=='intro') window.__skipIntro=1; t=d[0]; document.addEventListener('DOMContentLoaded',()=>{}); Object.defineProperty(window,'__t',{value:t}); const o=new MutationObserver(()=>{if(document.documentElement){document.documentElement.dataset.tier=t;o.disconnect()}});o.observe(document,{childList:true})}, tier);
 await p.goto(process.env.URL||'http://localhost:5199/'); await p.waitForFunction('window.__tn',null,{timeout:60000}); await p.waitForTimeout(1100);
 const cdp = await c.newCDPSession(p);
 const pt = async (type,x,y)=> touch==='1' ? cdp.send('Input.dispatchTouchEvent',{type:{down:'touchStart',move:'touchMove',up:'touchEnd'}[type],touchPoints:type==='up'?[]:[{x,y}]}) : type==='down'?(await p.mouse.move(x,y),await p.mouse.down()):type==='move'?p.mouse.move(x,y):p.mouse.up();
 const scr = (q)=>p.evaluate(q=>__tn.stage.toScreen(q.x,q.y,.9),q); const step=(s)=>p.evaluate(s=>__tn.step(s),s);
+let NX={a:-1.9,b:1.9};
 async function dragVia(pts, keep){ const st=await p.evaluate(()=>({end:__tn.game.end})); let a=await scr(st.end); await pt('down',a.x,a.y); let cur=st.end;
   for(const q of pts){ for(let i=1;i<=6;i++){ const m={x:cur.x+(q.x-cur.x)*i/6,y:cur.y+(q.y-cur.y)*i/6}, s=await scr(m); await pt('move',s.x,s.y);} await step(.05); cur=q; }
   if(!keep) await pt('up',0,0); await step(.02); }
-const around=(l)=>{const n={a:-1.9,b:1.9}[l.toLowerCase()],s=l===l.toLowerCase()?1:-1; const o=[{x:n-s*1,y:4.6}]; for(let i=0;i<=6;i++){const t=Math.PI*(1-i/6);o.push({x:n+s*Math.cos(t),y:5.9+Math.sin(t)})} o.push({x:n+s*1,y:4.6}); return o};
-for(const it of script){ const [k,v]=it.split('=');
+const around=(l)=>{const n=NX[l.toLowerCase()],s=l===l.toLowerCase()?1:-1; const o=[{x:n-s*1,y:4.6}]; for(let i=0;i<=6;i++){const t=Math.PI*(1-i/6);o.push({x:n+s*Math.cos(t),y:5.9+Math.sin(t)})} o.push({x:n+s*1,y:4.6}); return o};
+for(const it of script){ const [k,v]=it.split('='); NX=Object.fromEntries(await p.evaluate(()=>__tn.game.nails.map(n=>[n.id,n.x])));
   if(k==='word') for(const l of v) await dragVia(around(l)); if(k==='hold') await dragVia(around(v).slice(0,5),true);
-  if(k==='hook') await dragVia([{x:2.6,y:4.6},{x:2.6,y:3.05}]); if(k==='t') await step(+v); if(k==='click') await p.evaluate(v=>document.getElementById(v).click(),v);
+  if(k==='hook') await dragVia([{x:2.6,y:4.6},{x:2.6,y:3.05}]); if(k==='t') await step(+v); if(k==='pull') await p.evaluate(v=>document.querySelectorAll('#pulls button')[+v].click(),v); if(k==='go') await p.evaluate(v=>__go(v),v); if(k==='click') await p.evaluate(v=>document.getElementById(v).click(),v);
   if(k==='log') console.log(JSON.stringify(await p.evaluate(()=>({w:__tn.game.word,m:__tn.game.mode,say:document.getElementById('say').textContent,scroll:[scrollX,scrollY,visualViewport.scale],pic:__tn.stage.picture.position.toArray().map(v=>+v.toFixed(2)),tests:[...document.querySelectorAll('#tests li')].map(l=>l.className),free:__tn.game.loose?.free}))));
   if(k==='shot'){ await p.evaluate(()=>{__tn.stage.render();__tn.stage.renderer.getContext().finish()}); await p.screenshot({path:`${dir}/${v}.png`,timeout:60000}); } }
 await b.close();

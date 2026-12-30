@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { installSoftShadows } from './patch.js';
-import { loadTextures } from './textures.js';
+import { loadTextures, loadPainting } from './textures.js';
 import { buildEnvironment, buildRoom, buildDust, windowLight, FLOOR_Y } from './room.js';
 import { buildPicture, FRAME } from './picture.js';
 import { brassMaterial, buildNail, buildRose, HEAD_Z } from './nails.js';
+import { THEMES } from './themes.js';
 import { Rope } from './rope.js';
 import { Post } from './post.js';
 
@@ -27,26 +28,41 @@ export class Stage {
     this.nailUniform = { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, -99, 0)) };
     this.nails = new Map();
   }
-  async load(progress) {
+  async load(progress, themeId = 'manor') {
     const { q, scene, renderer } = this;
     const near = 14, far = 58, fov = 50;
     installSoftShadows({ blockers: q.blockers, taps: q.taps, near, far, size: 0.062 });
-    this.tex = await loadTextures(Math.min(8, renderer.capabilities.getMaxAnisotropy()), progress);
-    scene.environment = buildEnvironment(renderer); scene.environmentIntensity = 0.62;
-    const brass = this.brass = brassMaterial();
-    const sun = this.sun = new THREE.SpotLight(0xffd6a0, 9800, 0, THREE.MathUtils.degToRad(fov / 2), 0.22, 2);
+    this.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    this.tex = await loadTextures(this.aniso, progress, THEMES[themeId].painting);
+    scene.environment = buildEnvironment(renderer);
+    const sun = this.sun = new THREE.SpotLight(0xffffff, 1, 0, THREE.MathUtils.degToRad(fov / 2), 0.22, 2);
     sun.position.set(-17, 17, 24); sun.target.position.set(0.3, -0.9, 0); sun.castShadow = true;
-    sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.camera.near = near; sun.shadow.camera.far = far; sun.shadow.bias = 0; sun.map = windowLight(q.shadow > 1024 ? 1024 : 512);
-    sun.shadow.focus = 1; scene.add(sun, sun.target);
-    const fill = new THREE.DirectionalLight(0x9fb8d8, 0.34); fill.position.set(12, 6, 16); scene.add(fill);
-    const low = new THREE.PointLight(0xffc98a, 260, 22, 2); low.position.set(-5, -3.5, 9); scene.add(low);
-    this.room = buildRoom(this.tex, { brass, detail: q.detail, nailUniform: this.nailUniform, wide: this.tier !== 'low' }); scene.add(this.room);
-    this.picture = buildPicture(this.tex, { detail: q.detail, brass }); this.picture.position.z = 0.02; scene.add(this.picture);
-    this.rope = new Rope({ samples: q.rope, sides: q.sides, hairs: q.hairs }); scene.add(this.rope.group);
-    this.dust = buildDust(q.dust); scene.add(this.dust);
-    this.#endCap(brass); this.#shards();
-    this.post = new Post(renderer, { samples: q.samples, dof: q.dof });
+    sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.camera.near = near; sun.shadow.camera.far = far; sun.shadow.bias = 0; sun.shadow.normalBias = 0.035; sun.shadow.focus = 1; scene.add(sun, sun.target);
+    this.fill = new THREE.DirectionalLight(0xc3d0e0, 0.3); this.fill.position.set(10, 20, 14); scene.add(this.fill);
+    this.low = new THREE.PointLight(0xffd2a0, 260, 22, 2); this.low.position.set(-5, -3.5, 9); scene.add(this.low);
+    this.#halos(); this.#shards(); this.dust = buildDust(q.dust); scene.add(this.dust);
+    this.#dress(themeId);
+    this.post = new Post(renderer, { samples: q.samples, dof: q.dof }); this.post.mOut.uniforms.expo.value = this.theme.expo;
     this.resize();
+  }
+  /** Swap the whole room for another design, keeping the game where it is. */
+  async setTheme(id) {
+    const wasReady = this.tex.painting, p = await loadPainting(THEMES[id].painting, this.aniso); this.tex.painting = p; wasReady.dispose();
+    const crack = this.picture.userData.crack.value, pos = this.picture.position.clone(), q = this.picture.quaternion.clone(), points = this.lastRope;
+    for (const o of [this.room, this.picture, this.rope.group, this.cap, this.pegs]) this.scene.remove(o);
+    const list = [...this.nails.values()].map(({ id: n, x, y }) => ({ id: n, x, y })); this.#dress(id); this.setNails(list);
+    this.picture.position.copy(pos); this.picture.quaternion.copy(q); this.picture.userData.crack.value = crack; if (points) this.rope.set(points[0], points[1]);
+  }
+  #dress(id) {
+    const t = this.theme = THEMES[id], { q, scene } = this; this.themeId = id;
+    const brass = this.brass = brassMaterial(t.brass);
+    scene.environmentIntensity = t.env; this.sun.color.set(t.sun[0]); this.sun.intensity = t.sun[1]; this.sun.map?.dispose(); this.sun.map = windowLight(q.shadow > 1024 ? 1024 : 512, t.gobo);
+    this.fill.intensity = t.fill; this.low.intensity = t.low; if (this.post) this.post.mOut.uniforms.expo.value = t.expo;
+    this.room = buildRoom(this.tex, { brass, detail: q.detail, nailUniform: this.nailUniform, wide: this.tier !== 'low', theme: t }); scene.add(this.room);
+    this.picture = buildPicture(this.tex, { detail: q.detail, brass, frame: t.frame }); this.picture.position.z = 0.02; scene.add(this.picture);
+    this.rope = new Rope({ samples: q.rope, sides: q.sides, hairs: t.nail === 'peg' ? 0 : q.hairs, colors: t.rope }); scene.add(this.rope.group);
+    this.#endCap(brass); this.#pegs(t);
+    const c = new THREE.Color(t.ui.gold); for (const h of [this.halo, this.ringGlow]) h.material.uniforms.c.value.copy(c);
   }
   /** The loose end: a brass aglet and a little hook. */
   #endCap(brass) {
@@ -55,10 +71,17 @@ export class Stage {
     add(new THREE.LatheGeometry([[0.0, -0.26], [0.125, -0.26], [0.15, -0.23], [0.15, -0.18], [0.132, -0.16], [0.132, 0.1], [0.15, 0.12], [0.15, 0.17], [0.11, 0.21], [0.05, 0.225], [0, 0.23]].map((p) => new THREE.Vector2(...p)), 28), 0);
     add(new THREE.TorusGeometry(0.135, 0.036, 12, 32), 0.35);
     this.scene.add(g);
-    // soft ring that says "grab here"
-    this.halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 }, a: { value: 1 } },
+  }
+  /** Two dowels carry the picture until the string does; then they slide back into the wall. */
+  #pegs(t) {
+    const g = this.pegs = new THREE.Group(), mat = t.wall === 'damask' || t.wall === 'concrete' ? this.brass : new THREE.MeshStandardMaterial({ color: t.nail === 'peg' ? 0xffffff : 0xc08a55, roughness: 0.5 });
+    for (const x of [-1.15, 1.15]) { const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 1.5, 6, 20), mat); m.rotation.x = Math.PI / 2; m.position.set(x, -FRAME.h / 2 - 0.16, 0.1); m.castShadow = m.receiveShadow = true; g.add(m); }
+    g.position.z = this.pegsIn ? -1.4 : 0; this.scene.add(g);
+  }
+  #halos() { // soft rings that say "grab here"
+    this.halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { t: { value: 0 }, a: { value: 1 }, c: { value: new THREE.Color() } },
       vertexShader: 'varying vec2 v; void main(){ v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: 'varying vec2 v; uniform float t,a; void main(){ float r=length(v); float p=fract(t*.55); float ring=exp(-pow((r-mix(.35,.95,p))/.045,2.))*(1.-p)+exp(-pow((r-.42)/.035,2.))*.55; gl_FragColor=vec4(vec3(1.,.62,.22)*1.5*(ring+exp(-r*r*7.)*.22)*a,1.); }' }));
+      fragmentShader: 'varying vec2 v; uniform vec3 c; uniform float t,a; void main(){ float r=length(v); float p=fract(t*.55); float ring=exp(-pow((r-mix(.35,.95,p))/.045,2.))*(1.-p)+exp(-pow((r-.42)/.035,2.))*.55; gl_FragColor=vec4(c*1.25,clamp((ring+exp(-r*r*7.)*.18)*a,0.,1.)); }' }));
     this.halo.scale.setScalar(2); this.halo.renderOrder = 9; this.scene.add(this.halo);
     this.ringGlow = this.halo.clone(); this.ringGlow.material = this.halo.material.clone(); this.ringGlow.scale.setScalar(1.7); this.scene.add(this.ringGlow);
   }
@@ -72,7 +95,7 @@ export class Stage {
     for (const n of this.nails.values()) { this.scene.remove(n.mesh, n.rose); }
     this.nails.clear();
     list.forEach((n, i) => {
-      const mesh = buildNail(n.id, this.brass), rose = buildRose(this.brass);
+      const mesh = buildNail(n.id, this.brass, this.theme.nail), rose = buildRose(this.brass);
       mesh.position.set(n.x, n.y, 0); rose.position.set(n.x, n.y, 0); this.scene.add(mesh, rose);
       this.nails.set(n.id, { ...n, mesh, rose, slot: i }); this.nailUniform.value[i].set(n.x, n.y, 1);
     });

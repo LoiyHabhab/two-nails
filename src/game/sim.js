@@ -14,14 +14,25 @@ const eye = (s, x, y, th) => {
 };
 
 /** A picture on a string: pulled only along the exact taut path of the word. */
+/** There is only so much string. Enough for any sensible answer, not for a ball of it. */
+export const MAX_STRING = 36;
+/** How much string can run out before the turns left on the nails grip it. */
+const SLIP = 2.3;
+
 export class Hanging {
-  constructor(word, nails, L) { Object.assign(this, { word, nails, L, x: 0, y: 0, th: 0, vx: 0, vy: 0, w: 0, slack: 0, grip: 1 }); }
+  constructor(word, nails, L, { pulled = false } = {}) {
+    // Rough string under load binds where it is wrapped. So after a pull the picture drops a
+    // little and jerks to a halt, and whatever string was not taken up is left dangling.
+    let spare = 0; if (pulled) { const now = taut(word, eye(-1, 0, 0, 0), eye(1, 0, 0, 0), nails, WRAP).length; spare = Math.max(0, L - now - SLIP); L -= spare; }
+    this.spare = spare;
+    Object.assign(this, { word, nails, L, x: 0, y: 0, th: 0, vx: 0, vy: 0, w: 0, slack: 0, grip: 1 });
+  }
   eyes() { return [eye(-1, this.x, this.y, this.th), eye(1, this.x, this.y, this.th)]; }
   step(dt) {
     const n = 14, h = dt / n;
     for (let i = 0; i < n; i++) {
       const [S, E] = this.eyes(), p = taut(this.word, S, E, this.nails, WRAP), over = p.length - this.L;
-      let fx = -1.6 * this.vx - this.grip * (90 * this.x + 9 * this.vx), fy = -G - 1.0 * this.vy, tq = -26 * this.th - 3.2 * this.w;
+      let fx = -2.6 * this.vx - this.grip * (90 * this.x + 9 * this.vx), fy = -G - 1.0 * this.vy, tq = -26 * this.th - 3.2 * this.w;
       if (over > 0) {
         const a = p.headings[0], b = p.headings[p.headings.length - 1];
         const ax = Math.cos(a), ay = Math.sin(a), bx = -Math.cos(b), by = -Math.sin(b);

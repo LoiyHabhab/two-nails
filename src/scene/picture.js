@@ -9,13 +9,30 @@ export const FRAME = { w: 7, h: 5.6, band: 1.05, depth: 0.6, eyeX: 2.6, eyeY: 2.
 const PROFILE = [[0, 0], [0, 0.2], [0, 0.36], [0.03, 0.405], [0.085, 0.42], [0.15, 0.41], [0.185, 0.47], [0.215, 0.55], [0.25, 0.575],
   [0.29, 0.55], [0.36, 0.485], [0.46, 0.42], [0.58, 0.375], [0.70, 0.35], [0.78, 0.35], [0.81, 0.375], [0.86, 0.37], [0.92, 0.335], [0.97, 0.285], [1.0, 0.26], [1.03, 0.235], [1.05, 0.2], [1.05, 0.12]];
 
-function profileAt() {
+const PLAIN = {
+  // slim mouldings leave room for a white mount
+  oak: [[0, 0], [0, 0.3], [0, 0.55], [0.02, 0.575], [0.05, 0.58], [0.2, 0.58], [0.36, 0.58], [0.39, 0.575], [0.41, 0.55], [0.41, 0.4], [0.41, 0.2]],
+  thin: [[0, 0], [0, 0.3], [0, 0.44], [0.012, 0.46], [0.03, 0.465], [0.1, 0.465], [0.17, 0.465], [0.185, 0.46], [0.2, 0.44], [0.2, 0.33], [0.2, 0.16]],
+  steel: [[0, 0], [0, 0.3], [0, 0.58], [0.012, 0.6], [0.03, 0.605], [0.1, 0.605], [0.22, 0.605], [0.238, 0.6], [0.25, 0.58], [0.25, 0.4], [0.25, 0.18]],
+  chunky: [[0, 0], [0, 0.18], [0.04, 0.36], [0.14, 0.52], [0.3, 0.62], [0.5, 0.65], [0.7, 0.62], [0.88, 0.5], [0.99, 0.32], [1.04, 0.2], [1.05, 0.1]],
+};
+function plainMaterial(kind) {
+  if (kind === 'chunky') return new THREE.MeshPhysicalMaterial({ color: 0xf7f5f0, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide });
+  const metal = kind !== 'oak';
+  return patch(new THREE.MeshStandardMaterial({ color: { oak: 0xb98350, thin: 0xe0aa54, steel: 0x23262a }[kind], metalness: metal ? (kind === 'thin' ? 1 : 0.75) : 0, roughness: metal ? 0.34 : 0.55, side: THREE.DoubleSide }), {
+    key: 'plain' + kind, vertexHead: 'varying vec2 vU; varying vec3 vO;', vertex: { begin_vertex: 'vU=uv; vO=position;' }, fragmentHead: 'varying vec2 vU; varying vec3 vO;',
+    fragment: metal
+      ? { roughnessmap_fragment: 'float br=vnoise(vec2(vU.x*4.,vU.y*260.)); roughnessFactor=clamp(roughnessFactor+(br-.5)*.22+(fbm(vO.xy*2.)-.5)*.2,.12,1.);' }
+      : { color_fragment: 'float wv=fbm(vec2(vU.x*1.6,vU.y*7.)); float gr=vnoise(vec2(vU.x*7.+wv*2.,vU.y*46.+wv*16.)); float po=vnoise(vec2(vU.x*22.,vU.y*240.)); diffuseColor.rgb*=mix(vec3(.66,.58,.5),vec3(1.16,1.1,1.02),gr*.55+wv*.45)*(1.-.28*smoothstep(.66,.9,po));', roughnessmap_fragment: 'roughnessFactor+=(gr-.5)*.2;' },
+  });
+}
+function profileAt(PROFILE) {
   const pts = PROFILE.map(([d, z]) => new THREE.Vector2(d, z));
   return new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p.x, p.y, 0)), false, 'centripetal');
 }
 
-function sides(height, detail) {
-  const curve = profileAt(), NV = Math.round(46 * detail), pos = [], nor = [], uv = [], idx = [];
+function sides(height, detail, PROFILE_ = PROFILE) {
+  const curve = profileAt(PROFILE_), NV = Math.round(46 * detail), pos = [], nor = [], uv = [], idx = [];
   const prof = [];
   for (let j = 0; j <= NV; j++) {
     const t = j / NV, p = curve.getPointAt(t), q = curve.getTangentAt(t);
@@ -66,12 +83,12 @@ function cartouche(height, size, detail) {
   return g;
 }
 
-function gilding(normalMap, ao, key, repeat) {
+function gilding(normalMap, ao, key, cream) {
   return patch(new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.4, normalMap, normalScale: new THREE.Vector2(1, 1), side: THREE.DoubleSide }), {
     key, uniforms: { uAo: { value: ao } }, vertexHead: 'varying vec3 vO;', vertex: { begin_vertex: 'vO=position;' },
     fragmentHead: 'uniform sampler2D uAo; varying vec3 vO; float gAo; float gHi;',
     fragment: {
-      '=normal_fragment_maps': NORMAL_RG + (key === 'gildC' ? 'if(nmap.b<.10) discard;' : ''),
+      '=normal_fragment_maps': NORMAL_RG + (key.startsWith('gildC') ? 'if(nmap.b<.10) discard;' : ''),
       lights_physical_fragment: `vec3 dnx=dFdx(normal), dny=dFdy(normal); // calm the sparkle where detail is finer than a pixel
         material.roughness=min(1.,sqrt(material.roughness*material.roughness+min(.22,.55*(dot(dnx,dnx)+dot(dny,dny)))));`,
       color_fragment: /* glsl */`
@@ -81,33 +98,38 @@ function gilding(normalMap, ao, key, repeat) {
         float rub=smoothstep(.60,.80,n2*.75+gHi*.42+(n3-.5)*.16);          // red bole where the leaf has worn
         float grime=(1.-smoothstep(.42,.95,gAo))*(.65+.5*n);
         diffuseColor.rgb=mix(gold,vec3(.33,.085,.035),rub*.62);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.028,.015),clamp(grime,0.,.93));`,
+        ${cream ? `float leaf=smoothstep(.35,.62,gHi+(n2-.5)*.7); diffuseColor.rgb=mix(vec3(.84,.79,.69)*(.86+.2*n),gold,leaf); rub=0.;
+        grime*=.55; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.20,.12),clamp(grime,0.,.8));` : 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.028,.015),clamp(grime,0.,.93));'}`,
       roughnessmap_fragment: 'roughnessFactor=clamp(mix(.50,.25,gHi)+(n2-.5)*.30+grime*.4+rub*.20,.16,1.);',
-      metalnessmap_fragment: 'metalnessFactor=clamp(1.-rub*.62-grime*.85,0.,1.);',
+      metalnessmap_fragment: cream ? 'metalnessFactor=leaf*(1.-grime);' : 'metalnessFactor=clamp(1.-rub*.62-grime*.85,0.,1.);',
       aomap_fragment: 'float occ=mix(.18,1.,smoothstep(.25,1.,gAo)); reflectedLight.indirectDiffuse*=occ; reflectedLight.indirectSpecular*=occ; reflectedLight.directSpecular*=mix(.5,1.,gAo);',
     },
   });
 }
 
-export function buildPicture(tex, { detail = 1, brass, painting = tex.painting, uv = null, glass = true } = {}) {
+export function buildPicture(tex, { detail = 1, brass, painting = tex.painting, uv = null, glass = true, frame = 'gilt' } = {}) {
   const g = new THREE.Group(), { w, h, band } = FRAME;
-  const cache = (buildPicture.cache ??= {});
+  const cache = ((buildPicture.cache ??= {})[frame] ??= {}), plain = PLAIN[frame];
   if (!cache.sides) {
-    cache.sides = sides(heightReader(tex.carving), detail);
-    cache.corner = cartouche(heightReader(tex.corner, 256, 256), 2.15, detail);
-    cache.gild = gilding(tex.carving, tex.carvingAo, 'gild');
-    cache.gildC = gilding(tex.corner, tex.cornerAo, 'gildC');
+    cache.sides = plain ? sides(() => 0, detail * 0.7, plain) : sides(heightReader(tex.carving), detail);
+    if (plain) cache.gild = plainMaterial(frame);
+    else { const cream = frame === 'cream'; cache.corner = cartouche(heightReader(tex.corner, 256, 256), 2.15, detail); cache.gild = gilding(tex.carving, tex.carvingAo, 'gild' + frame, cream); cache.gildC = gilding(tex.corner, tex.cornerAo, 'gildC' + frame, cream); }
   }
   const add = (geo, mat, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = true; g.add(m); return m; };
   add(cache.sides, cache.gild);
-  for (let i = 0; i < 4; i++) {
+  if (!plain) for (let i = 0; i < 4; i++) {
     const m = add(cache.corner, cache.gildC), sx = i % 3 === 0 ? 1 : -1, sy = i < 2 ? 1 : -1;
     // mirrored copies keep the shell pointing outwards in every corner
     m.scale.set(sx, sy, 1); m.position.set(-sx * (w / 2 + 0.17), sy * (h / 2 + 0.17), 0);
   }
-  for (const s of [1, -1]) {
+  if (!plain) for (const s of [1, -1]) {
     const m = add(cache.corner, cache.gildC), k = 0.62; m.scale.setScalar(k); m.rotation.z = s > 0 ? -Math.PI / 4 : (3 * Math.PI) / 4;
     m.position.set(0, s * (h / 2 + 0.42), 0.12);
+  }
+  if (plain && frame !== 'chunky') { // cut mount with a bevelled window
+    const ow = w / 2 - 0.1, oh = h / 2 - 0.1, sw = w / 2 - band, sh = h / 2 - band, card = new THREE.Shape([[-ow, -oh], [ow, -oh], [ow, oh], [-ow, oh]].map((p) => new THREE.Vector2(...p)));
+    card.holes.push(new THREE.Path([[-sw, -sh], [-sw, sh], [sw, sh], [sw, -sh]].map((p) => new THREE.Vector2(...p))));
+    const m = add(new THREE.ExtrudeGeometry(card, { depth: 0.02, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelOffset: -0.03, bevelSegments: 1 }), new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 0.95 })); m.position.z = 0.15;
   }
   const iw = w - band * 2 + 0.06, ih = h - band * 2 + 0.06;
   const cg = new THREE.PlaneGeometry(iw, ih);
@@ -137,7 +159,7 @@ export function buildPicture(tex, { detail = 1, brass, painting = tex.painting, 
         opaque_fragment: 'gl_FragColor.rgb+=vec3(.80,.92,.90)*(ck.b*1.5+smoothstep(.12,.0,rr)*.10)*on;',
       },
     });
-    glassMesh = new THREE.Mesh(new THREE.PlaneGeometry(iw, ih), mat); glassMesh.position.z = 0.2; glassMesh.renderOrder = 2; g.add(glassMesh);
+    glassMesh = new THREE.Mesh(new THREE.PlaneGeometry(iw, ih), mat); glassMesh.position.z = 0.215; glassMesh.renderOrder = 2; g.add(glassMesh);
   }
   // brass screw-eyes for the string
   if (brass) for (const s of [-1, 1]) {

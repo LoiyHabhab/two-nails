@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 const base = import.meta.env.BASE_URL + 'tex/';
 const loader = new THREE.TextureLoader();
-export async function loadTextures(aniso, onProgress = () => {}) {
+export async function loadTextures(aniso, onProgress = () => {}, painting = 'painting1') {
   const list = {
     wall: 'wall', carving: 'carving', carvingAo: 'carving_ao', corner: 'corner', cornerAo: 'corner_ao',
-    painting: 'painting1', paintingN: 'painting1_n', floor: 'floor', floorN: 'floor_n', crack: 'crack',
+    painting, paintingN: 'painting1_n', floor: 'floor', floorN: 'floor_n', crack: 'crack',
   };
   const out = {}, names = Object.keys(list); let done = 0;
   await Promise.all(names.map(async (k) => {
@@ -16,6 +16,7 @@ export async function loadTextures(aniso, onProgress = () => {}) {
   }));
   return out;
 }
+export async function loadPainting(name, aniso) { const t = await loader.loadAsync(window.__assets?.[name] ?? `${base}${name}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; }
 /** Read the blue channel (height) on the CPU, for real displaced carving. */
 export function heightReader(tex, w = 512, h = 256) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
