@@ -45,15 +45,21 @@ const ui = {
     if (game.held) { handT = -0.5; hand.classList.remove('on'); return; }
     handT += dt; const T = 0.5 + len / 300, t = ((handT % (T + 0.9)) - 0.35) / T, d = Math.min(1, Math.max(0, t)) * len; let i = 1; while (i < p.length - 1 && at[i] < d) i++;
     const k = (d - at[i - 1]) / Math.max(1e-3, at[i] - at[i - 1]), x = p[i - 1].x + (p[i].x - p[i - 1].x) * k, y = p[i - 1].y + (p[i].y - p[i - 1].y) * k;
-    hand.style.transform = `translate(${x}px,${y}px)`; hand.classList.toggle('on', handT > 0 && t < 1.12); hand.classList.remove('tap');
+    hand.style.translate = `${x}px ${y}px`; hand.classList.toggle('on', handT > 0 && t < 1.12); hand.classList.remove('tap');
   },
   askPull(nails) {
     this.pull = nails; const box = $('pulls'); box.innerHTML = ''; $('hand').classList.remove('on', 'tap'); if (!nails) return;
-    this.say(nails.length > 1 ? 'It holds. Now pull one of the nails out.' : 'It holds. Now pull the nail out.');
-    for (const n of nails) { const b = document.createElement('button'); b.textContent = nails.length > 1 ? `Pull ${NAMES[n.id]}` : 'Pull the nail'; b.onclick = () => { audio.wake(); game.pullNail?.(n.id); }; box.append(b); }
+    this.say(nails.length > 1 ? 'It holds. Tap one of the nails to pull it out.' : 'It holds. Tap the nail to pull it out.');
+    for (const n of nails) { // the nail itself is the button: a tap, a click or a tug all pull it
+      const b = document.createElement('button'), go = (e) => { e.preventDefault(); lastTouch = performance.now(); audio.wake(); game.pullNail?.(n.id); };
+      b.innerHTML = `<i></i><span>${nails.length > 1 ? `Pull ${NAMES[n.id]}` : 'Pull the nail'}</span>`; b.onpointerdown = go; b.onclick = go; box.append(b);
+    }
     this.placePulls();
   },
-  placePulls() { this.pull.forEach((n, i) => { const q = game.stage.toScreen(n.x, n.y + 0.55, 1.3), b = $('pulls').children[i]; if (b) { b.style.left = q.x + 'px'; b.style.top = q.y - 52 + 'px'; } }); },
+  placePulls() {
+    this.pull.forEach((n, i) => { const q = game.stage.toScreen(n.x, n.y, 1.45), b = $('pulls').children[i]; if (b) { b.style.left = q.x + 'px'; b.style.top = q.y + 'px'; }
+      if (this.pull.length === 1) { const h = $('hand'); h.style.translate = `${q.x + 4}px ${q.y + 8}px`; h.classList.add('on', 'tap'); } });
+  },
   short() { this.say("That's all the string. Unwind a little."); },
   lessonDone(k, fell, id) {
     this.say(''); const other = NAMES[id === 'a' ? 'b' : 'a'];
