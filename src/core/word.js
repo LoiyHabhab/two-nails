@@ -22,6 +22,13 @@ export function pull(word, nails) {
   return reduce(kept);
 }
 
+/** Which turns are still holding after a pull: their positions in the word. */
+export function survivors(word, nails) {
+  const out = [];
+  [...word].forEach((c, i) => { if (nails.includes(nailOf(c))) return; if (out.length && word[out.at(-1)] === inverse(c)) out.pop(); else out.push(i); });
+  return out;
+}
+
 /** Does the picture fall once these nails are gone? */
 export const falls = (word, nails = '') => pull(word, nails) === '';
 

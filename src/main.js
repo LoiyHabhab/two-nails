@@ -82,7 +82,7 @@ const ui = {
   testing(i) { [...$('tests').children].forEach((li, k) => { li.classList.toggle('now', k === i); if (i < 0) { li.classList.remove('ok', 'bad'); li.querySelector('.mark')?.remove(); } }); if (i < 0 && game.fails >= 1) $('hint').classList.add('nudge'); },
   result(i, ok) { const li = $('tests').children[i]; li.classList.remove('now'); li.classList.add(ok ? 'ok' : 'bad'); li.insertAdjacentHTML('beforeend', MARK[ok ? 'ok' : 'bad']); },
   rewinding() { },
-  pads(mode) { const h = innerHeight, hd = document.querySelector('header').offsetHeight - 34; return mode === 'fall' ? { top: Math.min(hd * 0.6, h * 0.12), bottom: Math.min(180, h * 0.24) } : { top: Math.min(hd, h * 0.24), bottom: Math.min(120, h * 0.18) }; },
+  pads(mode) { const h = innerHeight, hd = document.querySelector('header').offsetHeight - 34; return mode === 'fall' ? { top: Math.min(hd * 0.6, h * 0.12), bottom: Math.min(180, h * 0.24) } : { top: Math.min(hd, h * 0.24), bottom: mode === 'wind' ? Math.min(120, h * 0.18) : Math.min(196, h * 0.3) }; },
   hint(step, nails) {
     if (game?.level.lesson) return;
     const svg = $('arrows'); svg.innerHTML = ''; clearTimeout(this.ht); if (!step) return; $('hint').classList.remove('nudge');

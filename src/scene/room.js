@@ -5,7 +5,7 @@ import { buildPicture, FRAME } from './picture.js';
 import { buildNail } from './nails.js';
 import { Rope } from './rope.js';
 
-export const FLOOR_Y = -9.4, SKIRT_H = 1.9, SKIRT_D = 0.34;
+export const FLOOR_Y = -14.2, SKIRT_H = 1.9, SKIRT_D = 0.34;
 
 /** Walls described by a height and a colour function, so they stay sharp at any zoom. */
 const WALLS = {
@@ -119,7 +119,7 @@ export function buildRoom(tex, { brass, detail, nailUniform, wide, theme }) {
       '=normal_fragment_maps': oak ? NORMAL_RG : 'vec4 nmap=vec4(0.);',
       color_fragment: oak ? '' : 'float fc=fbm(vO.xz*.7), fs=fbm(vO.xz*5.); vec2 tl=abs(fract(vO.xz/7.)-.5)*7.; float seam=smoothstep(.03,.0,3.5-max(tl.x,tl.y)); diffuseColor.rgb*=(.72+.5*fc+.12*fs)*(1.-.6*seam);',
       roughnessmap_fragment: !oak ? 'roughnessFactor=clamp(.20+.30*fc,.08,1.);' : 'roughnessFactor=clamp(texture2D(normalMap,vNormalMapUv).b*.9+.02+(fbm(vO.xz*.8)-.5)*.25,.12,1.);',
-      aomap_fragment: `diffuseColor.rgb*=1.; float so=mix(.45,1.,smoothstep(.2,2.4,vO.z)); float fl=length(max(abs(vO.xz-vec2(uFrame.x,1.2))-vec2(3.,.4),0.)); so*=1.-.55*exp(-fl*1.6)*smoothstep(-5.,-6.8,uFrame.y);
+      aomap_fragment: `diffuseColor.rgb*=1.; float so=mix(.45,1.,smoothstep(.2,2.4,vO.z)); float fl=length(max(abs(vO.xz-vec2(uFrame.x,1.2))-vec2(3.,.4),0.)); so*=1.-.55*exp(-fl*1.6)*smoothstep(${(FLOOR_Y + 4.6).toFixed(1)},${(FLOOR_Y + 2.7).toFixed(1)},uFrame.y);
         reflectedLight.indirectDiffuse*=so; reflectedLight.indirectSpecular*=so;`,
     },
   }));

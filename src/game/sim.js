@@ -2,6 +2,7 @@
 // these bodies make that verdict look and feel heavy.
 import { Quaternion, Vector3 } from 'three';
 import { taut } from '../core/taut.js';
+import { pull, survivors } from '../core/word.js';
 import { WRAP, ROPE_R } from '../scene/ropepath.js';
 import { FRAME, FLOOR_Y, HEAD_Z } from '../scene/stage.js';
 import { SKIRT_H, SKIRT_D } from '../scene/room.js';
@@ -15,39 +16,64 @@ const eye = (s, x, y, th) => {
 
 /** A picture on a string: pulled only along the exact taut path of the word. */
 /** There is only so much string. Enough for any sensible answer, not for a ball of it. */
-export const MAX_STRING = 36;
-/** How much string can run out before the turns left on the nails grip it. */
-const SLIP = 2.3;
+export const MAX_STRING = 30;
+/** Loosely wound string runs a little before the turns bite; after this much it has snagged. */
+const RUN = 2.4, MU = 0.3;
+const runLength = ({ a, b }) => Math.hypot(b.x - a.x, b.y - a.y);
 
+/**
+ * A picture on a string. The string is held where it is wound, so the strand to each ring has a
+ * length of its own: it pulls when straight and hangs loose when not. Friction round the nails
+ * (the capstan law) decides whether string can run from the slack side to the loaded side.
+ */
 export class Hanging {
-  constructor(word, nails, L, { pulled = false } = {}) {
-    // Rough string under load binds where it is wrapped. So after a pull the picture drops a
-    // little and jerks to a halt, and whatever string was not taken up is left dangling.
-    let spare = 0; if (pulled) { const now = taut(word, eye(-1, 0, 0, 0), eye(1, 0, 0, 0), nails, WRAP).length; spare = Math.max(0, L - now - SLIP); L -= spare; }
-    this.spare = spare;
-    Object.assign(this, { word, nails, L, x: 0, y: 0, th: 0, vx: 0, vy: 0, w: 0, slack: 0, grip: 1 });
+  constructor(word, nails, from = {}) {
+    Object.assign(this, { word, nails, x: 0, y: 0, th: 0, vx: 0, vy: 0, w: 0, run: 0, tl: 0, tr: 0 }, from);
+    if (this.left === undefined) { const [S, E] = this.eyes(), p = taut(word, S, E, nails, WRAP); this.left = runLength(p.runs[0]) + 0.06; this.right = runLength(p.runs.at(-1)) + 0.06; }
   }
   eyes() { return [eye(-1, this.x, this.y, this.th), eye(1, this.x, this.y, this.th)]; }
   step(dt) {
-    const n = 14, h = dt / n;
+    const n = 16, h = dt / n;
     for (let i = 0; i < n; i++) {
-      const [S, E] = this.eyes(), p = taut(this.word, S, E, this.nails, WRAP), over = p.length - this.L;
-      let fx = -2.6 * this.vx - this.grip * (90 * this.x + 9 * this.vx), fy = -G - 1.0 * this.vy, tq = -26 * this.th - 3.2 * this.w;
-      if (over > 0) {
-        const a = p.headings[0], b = p.headings[p.headings.length - 1];
-        const ax = Math.cos(a), ay = Math.sin(a), bx = -Math.cos(b), by = -Math.sin(b);
-        const rs = [S.x - this.x, S.y - this.y], re = [E.x - this.x, E.y - this.y];
-        const vs = [this.vx - this.w * rs[1], this.vy + this.w * rs[0]], ve = [this.vx - this.w * re[1], this.vy + this.w * re[0]];
-        const rate = -(vs[0] * ax + vs[1] * ay + ve[0] * bx + ve[1] * by);
-        const T = Math.max(0, 2600 * over + 34 * rate);
-        fx += T * (ax + bx); fy += T * (ay + by);
-        tq += (T * (rs[0] * ay - rs[1] * ax + re[0] * by - re[1] * bx)) * 0.35;   // the rest is lost to friction on the nails
+      const [S, E] = this.eyes(), p = taut(this.word, S, E, this.nails, WRAP);
+      let fx = -0.7 * this.vx, fy = -G - 0.7 * this.vy, tq = -5 * this.w;
+      const pull = (ring, len, limit, ux, uy) => {
+        const over = len - limit; if (over <= 0) return 0;
+        const rx = ring.x - this.x, ry = ring.y - this.y, rate = -((this.vx - this.w * ry) * ux + (this.vy + this.w * rx) * uy);
+        const T = Math.max(0, 2600 * over + 30 * rate); fx += T * ux; fy += T * uy; tq += T * (rx * uy - ry * ux); return T;
+      };
+      const a = p.headings[0], b = p.headings.at(-1);
+      const tl = this.tl = pull(S, runLength(p.runs[0]), this.left, Math.cos(a), Math.sin(a));
+      const tr = this.tr = pull(E, runLength(p.runs.at(-1)), this.right, -Math.cos(b), -Math.sin(b));
+      if (this.run > 0) {
+        let turn = 0; for (const c of p.contacts) turn += Math.max(0, c.sweep);
+        const grip = Math.exp(MU * turn), hold = 12 * (grip - 1), hi = Math.max(tl, tr), lo = Math.min(tl, tr);
+        const d = Math.min(this.run, Math.max(0, hi - lo * grip - hold) * 0.12 * h, 14 * h);
+        if (d > 0) { this.run -= d; if (tl > tr) { this.left += d; this.right -= d; } else { this.right += d; this.left -= d; } }
       }
       this.vx += fx * h; this.vy += fy * h; this.w += (tq / 6.7) * h;
+      // the back of the frame rubs on the wall, which is what really stops a swinging picture
+      const v = Math.hypot(this.vx, this.vy), kv = v > 0 ? Math.max(0, 1 - (7 * h) / v) : 0, kw = this.w ? Math.max(0, 1 - (2.2 * h) / Math.abs(this.w)) : 0;
+      this.vx *= kv; this.vy *= kv; this.w *= kw;
       this.x += this.vx * h; this.y += this.vy * h; this.th += this.w * h;
-      this.slack = Math.max(0, -over);
     }
   }
+}
+
+/** Work out, from the string as it was wound, what each side has to play with once nails are gone. */
+export function afterPull(word, gone, sim, path) {
+  const keep = new Set(survivors(word, gone)), nails = sim.nails.filter((n) => !gone.includes(n.id)), left = pull(word, gone);
+  const anchors = path.contacts.map((c, i) => (c.letters.some((l) => keep.has(l)) ? i : -1)).filter((i) => i >= 0);
+  const upTo = (k) => { let L = 0; for (let i = 0; i <= k; i++) { L += runLength(path.runs[i]); if (i < k) L += path.contacts[i].sweep * (path.contacts[i].rIn + path.contacts[i].rOut) / 2; } return L; };
+  const { x, y, th, vx, vy, w } = sim, pose = { x, y, th, vx, vy, w, run: RUN };
+  if (anchors.length) {
+    const first = anchors[0], last = anchors.at(-1), c = path.contacts[last];
+    pose.left = Math.max(upTo(first), sim.left * (first ? 0 : 1)); pose.right = path.length - upTo(last) - c.sweep * (c.rIn + c.rOut) / 2 + 0.06;
+  }
+  if (anchors.length) { // a hopeless tangle snags before it can let the picture down to the floor
+    const most = Math.max(...nails.map((n) => n.y)) - FLOOR_Y - 9.2; const low = Math.min(pose.left, pose.right); if (low + pose.run > most) { pose.run = Math.max(0, most - low); if (low > most) { if (pose.left < pose.right) pose.left = most; else pose.right = most; } }
+  }
+  return { left, nails, anchors, hang: left ? new Hanging(left, nails, pose) : null };
 }
 
 /** The fall: a box against floor, wall and skirting. */
@@ -95,6 +121,7 @@ export class Falling {
       const l = this.w.length(); if (l > 1e-6) this.q.premultiply(new Quaternion().setFromAxisAngle(tmp.copy(this.w).divideScalar(l), l * h)).normalize();
       const lean = tmp.set(0, 1, 0).applyQuaternion(this.q).z;      // never let it land on its face
       if (lean > -0.06 && this.p.y < FLOOR_Y + 6) this.w.x -= (lean + 0.06) * 95 * h;
+      const roll = tmp.set(1, 0, 0).applyQuaternion(this.q).y; if (this.p.y < FLOOR_Y + 9) this.w.z -= roll * 26 * h;
       this.w.multiplyScalar(1 - 0.5 * h);
       this.calm = this.t > 0.4 && this.v.lengthSq() < 0.5 && this.w.lengthSq() < 0.05 ? this.calm + h : 0;
       if (this.calm > 0.25) { this.rest = true; return; }
@@ -104,14 +131,15 @@ export class Falling {
 
 /** The loose string, for looks. */
 export class Loose {
-  constructor(points, count, m = 150) {
-    this.m = m; this.p = resample(points, count, m); this.o = this.p.slice();
+  constructor(points, count) {
+    let len = 0; for (let i = 3; i < count * 3; i += 3) len += Math.hypot(points[i] - points[i - 3], points[i + 1] - points[i - 2], points[i + 2] - points[i - 1]);
+    const m = Math.max(10, Math.min(260, Math.round(len / 0.125))); this.m = m; this.p = resample(points, count, m); this.o = this.p.slice();
     let L = 0; for (let i = 3; i < m * 3; i += 3) L += Math.hypot(this.p[i] - this.p[i - 3], this.p[i + 1] - this.p[i - 2], this.p[i + 2] - this.p[i - 1]);
-    this.seg = L / (m - 1); this.t = 0; this.free = false; this.still = false; this.calm = 0;
+    this.seg = this.seg0 = L / (m - 1); this.t = 0; this.free = false; this.still = false; this.calm = 0;
   }
   step(dt, { S, E, nails, box = null, gravity = G }) {
     const { m, p, o, seg } = this, n = 14, h = dt / n, rc = SHANK + ROPE_R, last = (m - 1) * 3;
-    const S0 = [p[0], p[1], p[2]], E0 = [p[last], p[last + 1], p[last + 2]], keep = Math.exp(-(this.t > 0.9 ? 3.2 : 1.1) * h), bend = seg * 5 * 0.8, was = box && this.t > 0.8 ? p.slice() : null;
+    const S0 = [p[0], p[1], p[2]], E0 = [p[last], p[last + 1], p[last + 2]], keep = Math.exp(-(this.t > 0.9 ? 3.2 : 1.1) * h), bend = seg * 5 * 0.8, was = this.t > 0.8 ? p.slice() : null;
     for (let s = 1; s <= n; s++) {
       this.t += h;
       for (let i = 3; i < last; i += 3) {
@@ -120,7 +148,7 @@ export class Loose {
         p[i] += vx; p[i + 1] += vy - gravity * h * h; p[i + 2] += vz;
       }
       for (let c = 0; c < 3; c++) { p[c] = S0[c] + ((S[c] - S0[c]) * s) / n; p[last + c] = E0[c] + ((E[c] - E0[c]) * s) / n; }
-      for (let it = 0; it < 3; it++) {
+      for (let it = 0; it < 4; it++) {
         for (let k = 0; k < m - 1; k++) {
           const i = (it & 1 ? m - 2 - k : k) * 3, j = i + 3, dx = p[j] - p[i], dy = p[j + 1] - p[i + 1], dz = p[j + 2] - p[i + 2], d = Math.hypot(dx, dy, dz) || 1e-6;
           const wi = i ? 1 : 0, wj = j < last ? 1 : 0, f = (d - seg) / d / Math.max(1, wi + wj);

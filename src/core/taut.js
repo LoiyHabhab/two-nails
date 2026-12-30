@@ -20,12 +20,12 @@ function doorsFor(word, start, end, nails) {
     while (at < to) doors.push({ n: sorted[at++], up: false, right: true });
     while (at > to) doors.push({ n: sorted[--at], up: false, right: false });
   };
-  for (const c of word) {
+  [...word].forEach((c, letter) => {
     const i = index.get(nailOf(c)), right = c === nailOf(c);
     walk(right ? i : i + 1);
-    doors.push({ n: sorted[i], up: true, right });
+    doors.push({ n: sorted[i], up: true, right, letter });
     at = right ? i + 1 : i;
-  }
+  });
   walk(slab(end.x));
   for (const d of doors) {
     d.s = d.up === d.right ? 1 : -1;            // +1 clockwise, -1 anticlockwise
@@ -122,6 +122,7 @@ export function taut(word, start, end, nails, { r0 = 0.3, gap = 0.2, coil = 0.8 
     if (drop && !change) { for (let k = drop.first; k <= drop.last; k++) doors[k].on = false; change = true; }
     if (!change) break;
   }
+  for (const c of contacts) c.letters = doors.slice(c.first, c.last + 1).filter((d) => d.up).map((d) => d.letter);
   const chain = [S, ...contacts, E];
   let length = 0;
   const runs = headings.map((h, i) => {
@@ -138,7 +139,7 @@ export function taut(word, start, end, nails, { r0 = 0.3, gap = 0.2, coil = 0.8 
 /** Points along the curve: {x, y, layer, nail}. layer drives depth along the nail. */
 export function samplePath(path, step = 0.12) {
   const pts = [];
-  const put = (x, y, layer, nail) => pts.push({ x, y, layer, nail });
+  const put = (x, y, layer, nail, contact = -1) => pts.push({ x, y, layer, nail, contact });
   path.runs.forEach(({ a, b, h }, i) => {
     const prev = path.contacts[i - 1], next = path.contacts[i];
     const la = prev ? prev.layer + prev.turns : null, lb = next ? next.layer : null;
@@ -155,7 +156,7 @@ export function samplePath(path, step = 0.12) {
       const t = k / m, ang = h - next.s * next.sweep * t + (Math.PI / 2) * next.s;
       const r = next.rIn + (next.rOut - next.rIn) * t;
       const l = next.layer + next.turns * t;
-      put(next.x + Math.cos(ang) * r, next.y + Math.sin(ang) * r, { from: l, to: l, t: 0 }, next.n.id);
+      put(next.x + Math.cos(ang) * r, next.y + Math.sin(ang) * r, { from: l, to: l, t: 0 }, next.n.id, i);
     }
   });
   return pts;

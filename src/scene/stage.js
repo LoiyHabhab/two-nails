@@ -30,16 +30,16 @@ export class Stage {
   }
   async load(progress, themeId = 'manor') {
     const { q, scene, renderer } = this;
-    const near = 14, far = 58, fov = 50;
+    const near = 14, far = 58, fov = 58;
     installSoftShadows({ blockers: q.blockers, taps: q.taps, near, far, size: 0.062 });
     this.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     this.tex = await loadTextures(this.aniso, progress, THEMES[themeId].painting);
     scene.environment = buildEnvironment(renderer);
-    const sun = this.sun = new THREE.SpotLight(0xffffff, 1, 0, THREE.MathUtils.degToRad(fov / 2), 0.22, 2);
-    sun.position.set(-17, 17, 24); sun.target.position.set(0.3, -0.9, 0); sun.castShadow = true;
+    const sun = this.sun = new THREE.SpotLight(0xffffff, 1, 0, THREE.MathUtils.degToRad(fov / 2), 0.85, 2);
+    sun.position.set(-17, 17, 24); sun.target.position.set(0.3, -3.6, 0); sun.castShadow = true;
     sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.camera.near = near; sun.shadow.camera.far = far; sun.shadow.bias = 0; sun.shadow.normalBias = 0.035; sun.shadow.focus = 1; scene.add(sun, sun.target);
     this.fill = new THREE.DirectionalLight(0xc3d0e0, 0.3); this.fill.position.set(10, 20, 14); scene.add(this.fill);
-    this.low = new THREE.PointLight(0xffd2a0, 260, 22, 2); this.low.position.set(-5, -3.5, 9); scene.add(this.low);
+    this.low = new THREE.PointLight(0xffd2a0, 260, 22, 2); this.low.position.set(-5, FLOOR_Y + 5.9, 9); scene.add(this.low);
     this.#halos(); this.#shards(); this.dust = buildDust(q.dust); scene.add(this.dust);
     this.#dress(themeId);
     this.post = new Post(renderer, { samples: q.samples, dof: q.dof }); this.post.mOut.uniforms.expo.value = this.theme.expo;
