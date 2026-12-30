@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { patch } from './patch.js';
 
-export const NAIL_COLORS = { a: '#c4242c', b: '#1f55c8', c: '#168a52', d: '#e0a01c' };
+export const NAIL_COLORS = { a: '#c4242c', b: '#1f55c8', c: '#168a52', d: '#eeb31a' };
 export const SHANK = 0.165, HEAD_Z = 1.42;
 
 export function brassMaterial(color = 0xe0ac58) {

@@ -133,7 +133,7 @@ test('Daily: one run per calendar day, streaks, and a share text that gives noth
   let last = 0; for (let i = 0; i < 800; i++) { const n = dayNumber(new Date(2026, 11, 30 + i, 2, 30)); assert.equal(n, last + 1); last = n; }  // through clock changes
   const seen = new Set(); for (let n = 1; n <= 365; n++) { const w = dailyRun(n).map((l) => l.word); assert.deepEqual(w, dailyRun(n).map((l) => l.word)); assert.equal(new Set(w).size, 5); seen.add(w.join()); } assert.equal(seen.size, 365);
   let s = addDay(null, 5, 5); assert.deepEqual([s.count, s.perfect], [1, 1]); s = addDay(s, 5, 0); assert.equal(s.played, 1); s = addDay(s, 6, 3); assert.equal(s.count, 2); assert.equal(streakNow(s, 7), 2); assert.equal(streakNow(s, 8), 0); s = addDay(s, 9, 1); assert.deepEqual([s.count, s.best, s.played], [1, 2, 3]);
-  const t = shareText(3, ['ok', 'bad', 'ok', 'ok', 'ok'], 4, 'https://x/#daily'); assert.ok(t.includes('4/5') && !/red|blue|green|amber/.test(t));
+  const t = shareText(3, ['ok', 'bad', 'ok', 'ok', 'ok'], 4, 'https://x/#daily'); assert.ok(t.includes('4/5') && !/red|blue|green|yellow/.test(t));
 });
 
 test('Hints: all shortest answers are known, every plan is one of them, and no good turn is called wrong', async () => {

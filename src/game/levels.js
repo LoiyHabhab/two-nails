@@ -2,7 +2,7 @@ import { SOLUTIONS, idsOf, testsFor } from '../core/rules.js';
 import { nearest } from './hints.js';
 import { inverse, nailOf } from '../core/word.js';
 
-export const NAMES = { a: 'red', b: 'blue', c: 'green', d: 'amber' };
+export const NAMES = { a: 'red', b: 'blue', c: 'green', d: 'yellow' };
 /** Nails sit in an arch, far enough apart for a finger to pass between them. */
 export const LAYOUT = {
   1: [[0, 5.9]], 2: [[-1.9, 5.9], [1.9, 5.9]], 3: [[-2.35, 5.5], [0, 7.0], [2.35, 5.5]], 4: [[-2.95, 5.45], [-1.0, 7.0], [1.0, 7.0], [2.95, 5.45]],
@@ -25,45 +25,45 @@ export function nextStep(word, level) {
 
 /** Two hands-on lessons: a nail holds the picture; with two, one is enough. The player does the pulling. */
 export const LESSONS = [
-  { ...makeLevel('a', '', 'Hang the picture on the nail.'), lesson: 1 },
-  { ...makeLevel('ab', '', 'Now hang it over <b>both</b> nails.'), lesson: 2, guide: 'ab' },
+  { ...makeLevel('a', '', 'Put the string over the nail.'), lesson: 1 },
+  { ...makeLevel('ab', '', 'Put the string over <b>both</b> nails.'), lesson: 2, guide: 'ab' },
 ];
 // Ordered by hand. A hard new idea first arrives partly wound, so there is only a turn or two to find.
 export const CHAPTERS = [
   { name: 'The trick', room: 'sun', levels: [
-    ['a|b', 'One turn to go', 'Finish the trap: it must fall <b>whichever nail</b> you pull.', 'abA'],
-    ['a|b', 'Halfway there', 'Set the trap again. This time <b>two turns</b> are missing.', 'ab'],
-    ['a|b', 'The whole trick', 'Now all of it: it must fall <b>whichever nail</b> you pull.'],
+    ['a|b', 'One turn left', 'Pull <b>any nail</b> and the picture must fall. <b>1 turn</b> is missing.', 'abA'],
+    ['a|b', 'Two turns left', 'Pull <b>any nail</b> and the picture must fall. <b>2 turns</b> are missing.', 'ab'],
+    ['a|b', 'The full trick', 'Pull <b>any nail</b> and the picture must fall.'],
   ] },
   { name: 'Three nails', room: 'toy', levels: [
-    ['abc', 'Safety first', 'It must hold until <b>all three</b> nails are out.'],
-    ['ac|bc', 'Green light', 'It falls when <b>green</b> and <b>one other</b> are out.'],
-    ['ab|ac|bc', 'Second strike', 'One nail out, it holds. <b>Any two</b> out, it falls. The first half is done.', 'abc'],
-    ['ab|ac|bc', 'Two strikes', 'One nail out, it holds. <b>Any two</b> out, it falls.'],
-    ['b|ac', 'Blue is special', 'It falls when <b>blue</b> goes, or <b>red and green</b> together.'],
+    ['abc', 'Very safe', 'It falls only when <b>all 3 nails</b> are out.'],
+    ['ac|bc', 'Green and one more', 'It falls without <b>green</b> and <b>1 more</b> nail.'],
+    ['ab|ac|bc', 'Any two, half done', 'It falls without <b>any 2 nails</b>. Half is done.', 'abc'],
+    ['ab|ac|bc', 'Any two', 'It falls without <b>any 2 nails</b>.'],
+    ['b|ac', 'Blue is special', 'It falls without <b>blue</b>, or without <b>red and green</b>.'],
   ] },
   { name: 'Four nails', room: 'museum', levels: [
-    ['abcd', 'Belt and braces', 'It must hold until <b>all four</b> nails are out.'],
-    ['acd|bcd', 'Plus one', 'It falls when <b>green and amber</b> are out, plus <b>red or blue</b>.'],
-    ['abd|acd|bcd', 'Amber alert', 'It falls when <b>amber</b> and <b>any two others</b> are out.'],
-    ['bd|acd', 'Side door', 'It falls when <b>amber</b> goes with <b>blue</b>, or with <b>red and green</b>.'],
-    ['abc|abd|acd|bcd', 'Three strikes', 'Two nails out, it holds. <b>Any three</b> out, it falls.'],
-    ['ac|bc|ad|bd', 'Two teams', 'It falls when you lose <b>one of red, blue</b> and <b>one of green, amber</b>.'],
-    ['bc|ad', 'Partners', 'It falls when <b>blue and green</b> go, or <b>red and amber</b>.'],
-    ['ac|bc|bd', 'Chain', 'It falls when <b>two neighbours in the chain</b> go: red, green, blue, amber.'],
-    ['b|acd', 'One against three', 'It falls when <b>blue</b> goes, or <b>the other three</b> together.'],
-    ['bc|bd|acd', 'Blue’s friends', 'It falls when <b>blue</b> goes with <b>green or amber</b>, or when <b>the other three</b> go.'],
-    ['bc|abd|acd', 'Short cut', 'It falls when <b>blue and green</b> go, or <b>red, amber</b> and one more.'],
+    ['abcd', 'All four', 'It falls only when <b>all 4 nails</b> are out.'],
+    ['acd|bcd', 'Two and one more', 'It falls without <b>green, yellow</b> and <b>1 more</b> nail.'],
+    ['abd|acd|bcd', 'Yellow and two more', 'It falls without <b>yellow</b> and <b>2 more</b> nails.'],
+    ['bd|acd', 'Two ways', 'It falls without <b>yellow and blue</b>, or without <b>yellow, red and green</b>.'],
+    ['abc|abd|acd|bcd', 'Any three', 'It falls without <b>any 3 nails</b>.'],
+    ['ac|bc|ad|bd', 'Two teams', 'It falls without <b>1 of red, blue</b> and <b>1 of green, yellow</b>.'],
+    ['bc|ad', 'Two pairs', 'It falls without <b>blue and green</b>, or without <b>red and yellow</b>.'],
+    ['ac|bc|bd', 'Three pairs', 'It falls without <b>red and green</b>, <b>green and blue</b>, or <b>blue and yellow</b>.'],
+    ['b|acd', 'One or three', 'It falls without <b>blue</b>, or without <b>the other 3</b>.'],
+    ['bc|bd|acd', 'Blue and a friend', 'It falls without <b>blue</b> and <b>green or yellow</b>, or without <b>the other 3</b>.'],
+    ['bc|abd|acd', 'Two or three', 'It falls without <b>blue and green</b>, or without <b>red, yellow</b> and 1 more.'],
   ] },
-  { name: 'Master thief', room: 'salon', levels: [
-    ['a|b|c', 'Half a miracle', 'It falls whichever of the <b>three nails</b> goes. The first half is done.', 'abABc'],
-    ['a|b|c', 'No safe nail', 'It falls whichever of the <b>three nails</b> goes.'],
-    ['ad|bd|cd', 'Amber’s guard', 'It falls when <b>amber</b> and <b>any one other</b> are out.'],
-    ['c|ad|bd', 'Green fuse', 'It falls when <b>green</b> goes, or <b>amber</b> with <b>red or blue</b>.'],
-    ['ac|ad|bd|cd', 'Crossed wires', 'It falls when <b>two</b> go, but holds for <b>red and blue</b>, or <b>blue and green</b>.'],
-    ['abc|ad|bd|cd', 'Amber or all', 'It falls when <b>amber</b> goes with one other, or when <b>the other three</b> go.'],
-    ['ac|bc|ad|bd|cd', 'One exception', 'It falls when <b>any two</b> go, except <b>red and blue</b>.'],
-    ['a|b|cd', 'Master thief', 'It falls when <b>red</b> goes, or <b>blue</b>, or <b>green and amber</b> together.'],
+  { name: 'Expert', room: 'salon', levels: [
+    ['a|b|c', 'Three nails, half done', 'Pull <b>any of 3 nails</b> and it must fall. Half is done.', 'abABc'],
+    ['a|b|c', 'Three nails, one trap', 'Pull <b>any of 3 nails</b> and it must fall.'],
+    ['ad|bd|cd', 'Yellow and one more', 'It falls without <b>yellow</b> and <b>1 more</b> nail.'],
+    ['c|ad|bd', 'Green, or yellow plus', 'It falls without <b>green</b>, or without <b>yellow</b> and <b>red or blue</b>.'],
+    ['ac|ad|bd|cd', 'Four pairs', 'It falls without <b>2 nails</b>. But not red and blue, and not blue and green.'],
+    ['abc|ad|bd|cd', 'Yellow, or three', 'It falls without <b>yellow and 1 more</b>, or without <b>the other 3</b>.'],
+    ['ac|bc|ad|bd|cd', 'All pairs but one', 'It falls without <b>any 2 nails</b>, but not <b>red and blue</b>.'],
+    ['a|b|cd', 'The last trap', 'It falls without <b>red</b>, or <b>blue</b>, or <b>green and yellow</b>.'],
   ] },
 ];
 export const LEVELS = CHAPTERS.flatMap((c, chapter) => c.levels.map((l) => Object.assign(makeLevel(...l), { chapter }))).map((l, index) => Object.assign(l, { index }));

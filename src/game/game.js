@@ -210,7 +210,7 @@ export class Game {
     if (this.level.lesson) return this.#lesson(run);
     const saved = this.sim, results = [];
     for (const [i, t] of this.level.tests.entries()) {
-      this.brisk = i > 0 && this.level.tests.length > 2; this.ui.testing(i); this.ui.say(`Pulling the ${[...t.gone].map((c) => NAMES[c]).join(' and ')} nail${t.gone.length > 1 ? 's' : ''}…`); this.recording = [];
+      this.brisk = i > 0 && this.level.tests.length > 2; this.ui.testing(i); this.ui.say(`Pull ${[...t.gone].map((c) => NAMES[c]).join(' and ')}…`); this.recording = [];
       await this.#pull(t.gone);
       const left = pull(this.word, t.gone), fell = left === '';      // the algebra speaks; the rest obeys
       this.ui.pulled(this.word, t.gone);
@@ -222,7 +222,7 @@ export class Game {
         await this.#rewind(); return this.#backToWinding();
       }
       const last = i === this.level.tests.length - 1;
-      this.ui.say(last ? '' : `${fell ? 'Down it goes.' : 'It holds, as it should.'}${this.level.tests.length === 2 ? ' Now the other nail…' : ` ${this.level.tests.length - i - 1} more…`}`, 'good');
+      this.ui.say(last ? '' : `Correct! ${fell ? 'It falls.' : 'It stays up.'}`, 'good');
       if (last) { this.hurry = false; await this.wait(0.9); this.recorded = this.recording; this.recording = null; return this.#win(); }
       await this.wait(fell ? 1.0 : 0.2);
       await this.#rewind(); this.sim = saved; this.gone = ''; this.enter('hang'); this.ui.word(this.word, this.level.par); this.ui.say(''); await this.wait(0.35);
@@ -236,25 +236,25 @@ export class Game {
   }
   async #nothingHolds() {
     this.enter('pull'); await this.wait(0.3); this.recording = []; this.#release('', true); await this.wait(1.0); 
-    this.ui.say('The string never went round a nail, so nothing held it.', 'bad'); await this.wait(1.9); await this.#rewind(); this.#backToWinding();
+    this.ui.say('The string is not on a nail. It falls.', 'bad'); await this.wait(1.9); await this.#rewind(); this.#backToWinding();
   }
   #why(t, left, fell) {
     const names = [...t.gone].map((c) => NAMES[c]).join(' and ');
-    if (fell) return `It fell. With only ${names} out, it should have stayed up.`;
+    if (fell) return `Wrong: it fell. Without ${names}, it must stay up.`;
     const on = [...new Set(left.toLowerCase())].map((c) => NAMES[c]);
-    return `Still up. The string is caught on the ${on.join(' and ')} nail.`;
+    return `Wrong: it stays up. ${on.map((c) => c[0].toUpperCase() + c.slice(1)).join(' and ')} still hold${on.length > 1 ? '' : 's'} it.`;
   }
   #backToWinding() {
     this.brisk = false;
     this.resetPicture(); this.loose = this.fallBody = this.sim = this.pieces = null; this.recording = null;
     this.end = { x: EYE_R.x + 0.25, y: EYE_R.y + 1.15 }; this.shown = { ...EYE_R }; this.enter('wind'); this.ui.word(this.word, this.level.par); this.ui.testing(-1);
-    this.ui.say(this.level.lesson ? 'Go over the nail first, then onto the ring.' : 'Tap a nail to see what holds the string without it.');
+    this.ui.say(this.level.lesson ? 'First go over the nail, then to the ring.' : 'Tap a nail to test it.');
   }
   #win() { this.mode = 'won'; this.brisk = false; this.stage.frame(BOX.fall, this.#panel()); this.audio.win(); this.ui.win(this.word.length, this.level); }
   again() { if (this.mode !== 'won') return; this.#fresh(); this.fails = 0; this.recorded = null; this.resetPicture(); this.loose = this.fallBody = this.sim = this.pieces = null; this.enter('wind'); this.ui.level(this.level); this.ui.word(this.word, this.level.par); }
   async replay() { if (this.mode !== 'won' || this.rewind || !this.recorded) return; await this.#play(this.recorded, 0.28); this.enterWonView(); }
   /** Room for the end panel: below the picture, or beside it on a phone held sideways. */
-  #panel() { const { w, h } = this.stage; return h < 480 ? { top: 44, bottom: 24, right: w * 0.48 } : { top: 90, bottom: Math.min(290, h * 0.38) }; }
+  #panel() { const { w, h } = this.stage; return h < 480 ? { top: 44, bottom: 24, right: w * 0.48 } : { top: 90, bottom: Math.min(290, h * (h < 660 ? 0.46 : 0.38)) }; }
   enterWonView() { this.stage.frame(BOX.fall, this.#panel()); }
 
   // ---------- Safe Hands: pull what you can, keep it up ----------

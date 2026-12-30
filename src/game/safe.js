@@ -45,7 +45,7 @@ function clearest(step, rnd) {
 }
 function picture(word, ids, step) {
   const { most } = study(word, ids), nails = nailsOf(ids);
-  return { id: 'safe:' + step, safe: true, step, word, start: word, ids, nails, take: most, par: word.length, tests: [], index: step, title: '', string: 99, text: `Take out <b>${most === 1 ? 'one nail' : `${['', '', 'two', 'three'][most]} nails`}</b>. Keep it up.` };
+  return { id: 'safe:' + step, safe: true, step, word, start: word, ids, nails, take: most, par: word.length, tests: [], index: step, title: '', string: 99, text: `Pull <b>${most} nail${most > 1 ? 's' : ''}</b>. Do not let it fall.` };
 }
 /** Five pictures, easy to hard. A first-timer opens with a winding of only three turns. */
 export function makeRun(seed, first = false) {
@@ -57,7 +57,7 @@ export const DEMO = { ...picture('abAB', 'ab', 0), demo: true, take: 9 };
 const list = (ids) => { const n = [...new Set(ids.toLowerCase())].sort().map((c) => NAMES[c]); return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0]; };
 /** In words: what happened when nail `id` came out of a string that was holding as `left`. */
 export function because(left, id) {
-  const after = pull(left, id), up = (s) => s[0].toUpperCase() + s.slice(1); if (after) return `Safe. ${up(list(after))} still ${new Set(after.toLowerCase()).size > 1 ? 'hold' : 'holds'} it.`;
-  const rest = [...left.toLowerCase()].filter((c) => c !== id).join(''); return rest ? `Without ${NAMES[id]}, the turns on ${list(rest)} undo each other.` : `${up(NAMES[id])} was the only nail still holding it.`;
+  const after = pull(left, id), up = (s) => s[0].toUpperCase() + s.slice(1); if (after) return `Good! ${up(list(after))} ${new Set(after.toLowerCase()).size > 1 ? 'hold' : 'holds'} it.`;
+  const rest = [...left.toLowerCase()].filter((c) => c !== id).join(''); return rest ? `Without ${NAMES[id]}, the ${list(rest)} turns cancel.` : `Only ${NAMES[id]} was holding it.`;
 }
 export const runStars = (saved) => (saved >= RUN_LENGTH ? 3 : saved >= 3 ? 2 : 1);

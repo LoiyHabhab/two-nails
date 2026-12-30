@@ -16,4 +16,4 @@ export function addDay(s, n, saved) {
 }
 export const streakNow = (s, n) => (s && s.last >= n - 1 ? s.count : 0);
 /** Says how it went, never which nails. */
-export const shareText = (n, results, streak, url) => `Two Nails Daily #${n}\n${results.map((r) => (r === 'ok' ? '\u{1F5BC}\uFE0F' : '\u{1F4A5}')).join('')} ${results.filter((r) => r === 'ok').length}/${RUN_LENGTH}${streak > 1 ? `\n\u{1F525} ${streak} days in a row` : ''}\n${url}`;
+export const shareText = (n, results, streak, url) => `Two Nails Daily #${n}\n${results.map((r) => (r === 'ok' ? '\u{1F5BC}\uFE0F' : '\u{1F4A5}')).join('')} ${results.filter((r) => r === 'ok').length}/${RUN_LENGTH}${streak > 1 ? `\n\u{1F525} ${streak} days` : ''}\n${url}`;

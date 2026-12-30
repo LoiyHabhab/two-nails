@@ -27,7 +27,7 @@
 <svg id="guide" aria-hidden="true"></svg>
 <div id="pulls"></div>
 <svg id="hand" viewBox="0 0 28 28" aria-hidden="true"><path d="M10 14.500V5.2a2 2 0 0 1 4 0V11l.4-.1a1.9 1.9 0 0 1 2.4 1l.2.3.3-.1a1.9 1.9 0 0 1 2.3 1l.2.5.4-.1a1.8 1.8 0 0 1 2.2 1.800V18c0 5-2.7 8-7.3 8-3.6 0-5.5-1.5-7.3-4.600L4.9 16.7c-1-1.8 1.1-3.3 2.6-2z"/></svg>
-<button id="skip">Skip intro</button>
+<button id="skip">Skip</button>
 <header>
   <p id="name"></p>
   <p id="rule"></p>
@@ -38,7 +38,7 @@
 <section id="tip" hidden aria-label="Hint">
   <header><h2 id="tipTitle"></h2><button id="tipClose" aria-label="Close the hint"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
   <p id="tipText"></p><ol id="tipSteps"></ol>
-  <div><button id="tipCheck" class="main">Check my string</button><button id="tipMove">Show the next move</button></div>
+  <div><button id="tipCheck" class="main">Check my string</button><button id="tipMove">Show next move</button></div>
 </section>
 <footer>
   <div id="trail"><ol id="word" aria-label="Your winding so far"></ol><span id="count"></span></div>
@@ -48,7 +48,7 @@
     <button id="clear"><svg viewBox="0 0 24 24"><path d="M5 5v5h5M5.5 10a8 8 0 1 1-1 5"/></svg><span>Reset</span></button>
     <button id="hint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21.5h4M8.5 15c-2-1.3-3-3-3-5.5a6.5 6.5 0 0 1 13 0c0 2.5-1 4.2-3 5.5z"/></svg><span>Hint</span></button>
     <button id="follow"><svg viewBox="0 0 24 24"><path d="M3 17c4 0 4-10 8.500-10s4 10 8 10"/><circle cx="11.500" cy="7" r="2.600" fill="currentColor"/></svg><span>Follow</span></button>
-    <button id="look"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/></svg><span>One look</span></button>
+    <button id="look"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/></svg><span>1 test</span></button>
     <button id="levels" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span>Levels</span></button>
     <button id="scene" aria-expanded="false" aria-controls="scenes"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="m4 16 5-5 4 4 2.5-2.5L20 17M15.5 9v.1"/></svg><span>Room</span></button>
     <button id="sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg><span>Sound</span></button>
@@ -57,12 +57,12 @@
 <button id="zoom" aria-label="Zoom in" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="m15.500 15.500 5 5M7.500 10.500h6"/><path class="off" d="M10.500 7.500v6"/></svg></button>
 <div id="menu" role="group" aria-label="Choose a level" hidden></div>
 <div id="scenes" role="group" aria-label="Choose a room" hidden></div>
-<section id="end" hidden><div id="stars" aria-hidden="true"></div><h1 id="endTitle"></h1><p id="endText"></p><div><button id="next" class="main" hidden>Next</button><button id="again" class="main">Hang it again</button><button id="replay">Watch it fall slowly</button></div></section>
+<section id="end" hidden><div id="stars" aria-hidden="true"></div><h1 id="endTitle"></h1><p id="endText"></p><div><button id="next" class="main" hidden>Next</button><button id="again" class="main">Play again</button><button id="replay">Slow replay</button></div></section>
 <section id="home" hidden aria-label="Choose how to play">
   <h1>Two Nails</h1>
   <div>
-    <button id="goTrap" class="card"><svg viewBox="0 0 64 64" aria-hidden="true"><path class="s" d="M10 40 20 17h24M44 17c7-3 8 8 0 7L20 24c-8 1-8-9 0-7"/><path class="s d" d="m44 24 9 13"/><circle cx="20" cy="19" r="5" fill="#c4242c"/><circle cx="44" cy="20" r="5" fill="#1f55c8"/><path class="f" d="M5 41h54v18H5z"/></svg><span><b>Set a Trap</b><small>Wind the string so the picture falls when a nail is pulled.</small><em id="trapAt"></em></span></button>
-    <button id="goSafe" class="card"><svg viewBox="0 0 64 64" aria-hidden="true"><path class="s" d="M12 40 20 18l24 4 8 18M20 18l22-1"/><circle cx="20" cy="19" r="5" fill="#168a52"/><circle cx="44" cy="20" r="6.500" class="h"/><path class="n" d="m49 15 9-9m-3-2 5 5"/><path class="f" d="M5 41h54v18H5z"/><path class="k" d="m25 50 5 5 10-10"/></svg><span><b>Safe Hands</b><small>It is already wound. Pull nails out, but keep the picture up.</small><em id="safeAt"></em></span></button>
+    <button id="goTrap" class="card"><svg viewBox="0 0 64 64" aria-hidden="true"><path class="s" d="M10 40 20 17h24M44 17c7-3 8 8 0 7L20 24c-8 1-8-9 0-7"/><path class="s d" d="m44 24 9 13"/><circle cx="20" cy="19" r="5" fill="#c4242c"/><circle cx="44" cy="20" r="5" fill="#1f55c8"/><path class="f" d="M5 41h54v18H5z"/></svg><span><b>Set a Trap</b><small>Pull any nail, and the picture must fall.</small><em id="trapAt"></em></span></button>
+    <button id="goSafe" class="card"><svg viewBox="0 0 64 64" aria-hidden="true"><path class="s" d="M12 40 20 18l24 4 8 18M20 18l22-1"/><circle cx="20" cy="19" r="5" fill="#168a52"/><circle cx="44" cy="20" r="6.500" class="h"/><path class="n" d="m49 15 9-9m-3-2 5 5"/><path class="f" d="M5 41h54v18H5z"/><path class="k" d="m25 50 5 5 10-10"/></svg><span><b>Safe Hands</b><small>Pull nails out. Do not let the picture fall.</small><em id="safeAt"></em></span></button>
     <button id="goDaily" class="card slim"><svg viewBox="0 0 64 64" aria-hidden="true"><rect class="f" x="8" y="13" width="48" height="43" rx="6"/><path class="s" d="M21 7v11M43 7v11M9 27h46"/><path class="k" d="m23 42 6 6 13-13"/></svg><span><b>Daily <i id="dailyDate"></i></b><small id="dailyAt"></small></span><em id="dailyStreak"></em></button>
   </div>
 </section>

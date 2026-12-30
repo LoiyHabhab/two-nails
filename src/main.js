@@ -33,18 +33,18 @@ const ui = {
     choices = null; this.tipOn = this.reading = false; $('tip').hidden = true; body.classList.remove('tip', 'reading'); $('stars').className = ''; body.classList.toggle('safe', !!l.safe); body.classList.remove('looking', 'peeking'); if (l.safe) return this.safeLevel(l);
     $('rule').innerHTML = l.text; $('end').hidden = true; body.classList.remove('won');
     $('name').textContent = l.lesson ? '' : `Level ${l.index + 1}: ${l.title}`;
-    const row = (fall) => { const chips = l.tests.map((t, i) => (t.fall === fall ? `<button data-t="${i}" aria-label="See it without ${list(t.gone)}. It must ${fall ? 'fall' : 'hold'}.">${[...t.gone].map(dot).join('')}</button>` : '')).join(''); return chips && `<div class="${fall ? 'fall' : 'stay'}"><b>${ICON[fall ? 'fall' : 'stay']}Must ${fall ? 'fall' : 'hold'} without</b>${chips}</div>`; };
+    const row = (fall) => { const chips = l.tests.map((t, i) => (t.fall === fall ? `<button data-t="${i}" aria-label="See it without ${list(t.gone)}. It must ${fall ? 'fall' : 'stay up'}.">${[...t.gone].map(dot).join('')}</button>` : '')).join(''); return chips && `<div class="${fall ? 'fall' : 'stay'}"><b>${ICON[fall ? 'fall' : 'stay']}${fall ? 'Falls' : 'Stays up'} without</b>${chips}</div>`; };
     $('tests').className = l.tests.length > 6 ? 'many' : ''; $('tests').innerHTML = row(false) + row(true); this.coach = l.coach ? 'peek' : null;
     $('hint').classList.remove('nudge'); shownWord = '';
     body.classList.toggle('lesson', !!l.lesson); [...$('steps').children].forEach((i, k) => i.classList.toggle('on', k < (l.lesson ?? 3)));
-    this.guide(!!l.lesson); this.say(l.coach ? 'Someone began a trap. Tap the red nail to see what happens without it.' : l.index === 1 ? 'Tap a nail any time to see what happens without it.' : l.lesson === 1 ? 'Drag the end of the string over the nail, then onto the ring' : l.lesson ? 'Over the red nail, over the blue nail, then onto the ring' : '');
+    this.guide(!!l.lesson); this.say(l.coach ? 'Tap the red nail. See what happens without it.' : l.index === 1 ? 'You can tap any nail to test it.' : l.lesson === 1 ? 'Drag the string over the nail, then to the ring.' : l.lesson ? 'Drag it over red, over blue, then to the ring.' : '');
   },
   word(w, par) {
     if (w !== shownWord) this.clearMarks();
     $('word').classList.toggle('long', w.length > 6); const keep = [...w].findIndex((c, i) => c !== shownWord[i]);
     $('word').innerHTML = [...w].map((c, i) => `<li class="${c === nailOf(c) ? 'cw' : 'ccw'}${w.length > shownWord.length && keep >= 0 && i >= keep ? ' new' : ''}" style="--c:${NAIL_COLORS[nailOf(c)]}" aria-label="${NAMES[nailOf(c)]} ${c === nailOf(c) ? 'clockwise' : 'anticlockwise'}">${TURN}</li>`).join('');
     $('count').innerHTML = `<span>${w ? turns(w.length) : ''}</span><span class="goal">${starRow(starsFor(w.length, par))}in ${par}</span>`;
-    if (game?.mode === 'wind' && !game.level.lesson) { if (this.coach === 'wind' && w === 'abAB') this.say('That is the trap. Now hook it on the glowing ring.'); else if (w && !shownWord && !game.level.start) this.say('Tap a nail to test it, or hook the end on the glowing ring'); }
+    if (game?.mode === 'wind' && !game.level.lesson) { if (this.coach === 'wind' && w === 'abAB') this.say('The trap is ready! Drag the end to the ring.'); else if (w && !shownWord && !game.level.start) this.say('Tap a nail to test it. Ready? Drag the end to the ring.'); }
     const was = shownWord; shownWord = w; this.buttons(); if (was !== w) this.tipWord();
   },
   /** Messages and the hint card sit above the turns, however many lines those take. */
@@ -53,18 +53,18 @@ const ui = {
   // ----- the hint card: the idea, a check of what is wound, the next move -----
   tip(on, fresh = false) {
     const l = game.level, p = PLANS[l.rule]; if (on && (!p || l.safe || l.lesson || game.mode !== 'wind')) return; this.tipOn = on; $('tip').hidden = !on; body.classList.toggle('tip', on); if (!on) return this.full(false);
-    $('hint').classList.remove('nudge'); this.hint(null); this.full(true); $('tipTitle').textContent = fresh ? 'A new idea' : 'The idea'; $('tipText').className = ''; $('tipText').innerHTML = p.why; this.steps(); this.fix = 0; $('tipCheck').textContent = 'Check my string';
+    $('hint').classList.remove('nudge'); this.hint(null); this.full(true); $('tipTitle').textContent = fresh ? 'New idea' : 'How it works'; $('tipText').className = ''; $('tipText').innerHTML = p.why; this.steps(); this.fix = 0; $('tipCheck').textContent = 'Check my string';
   },
   /** While the whole card is open the view makes room for it, so it never hides the nails. */
   full(on) { this.reading = on; $('tip').classList.toggle('min', !on); body.classList.toggle('reading', on); requestAnimationFrame(() => { if (game.mode === 'wind') game.refit(false); }); },
   steps() { const l = game.level, n = stepsDone(shownWord, l); $('tipSteps').innerHTML = (PLANS[l.rule].steps ?? []).map(([t], i) => `<li class="${i < n ? 'done' : i === n ? 'now' : ''}">${t}</li>`).join(''); },
   tipCheck() {
-    if (this.fix) { const k = shownWord.length - this.fix; this.fix = 0; $('tipCheck').textContent = 'Check my string'; $('tipText').textContent = 'Taking them back…'; $('tipText').className = ''; return game.backTo(k); }
+    if (this.fix) { const k = shownWord.length - this.fix; this.fix = 0; $('tipCheck').textContent = 'Check my string'; $('tipText').textContent = 'Going back…'; $('tipText').className = ''; return game.backTo(k); }
     const r = check(shownWord, game.level); $('tipTitle').textContent = 'Your string'; $('tipText').textContent = r.text; $('tipText').className = r.extra ? 'bad' : shownWord ? 'good' : ''; this.good = r.good; game.check();
-    if (r.extra) { this.fix = r.extra; $('tipCheck').textContent = `Take back ${turns(r.extra)}`; }
+    if (r.extra) { this.fix = r.extra; $('tipCheck').textContent = `Undo ${turns(r.extra)}`; }
   },
   /** The string changed: tick off steps, and drop a verdict that no longer applies. */
-  tipWord() { if (!this.tipOn || game.level.lesson) return; this.steps(); if (this.fix || $('tipTitle').textContent === 'Your string') { this.fix = 0; $('tipCheck').textContent = 'Check my string'; $('tipTitle').textContent = 'The idea'; $('tipText').className = ''; $('tipText').innerHTML = PLANS[game.level.rule].why; } },
+  tipWord() { if (!this.tipOn || game.level.lesson) return; this.steps(); if (this.fix || $('tipTitle').textContent === 'Your string') { this.fix = 0; $('tipCheck').textContent = 'Check my string'; $('tipTitle').textContent = 'How it works'; $('tipText').className = ''; $('tipText').innerHTML = PLANS[game.level.rule].why; } },
   /** A dotted path and a hand that shows the next move. */
   guide(on) { guideOn = on; handT = 0; if (!on) { $('guide').innerHTML = ''; $('hand').classList.remove('on'); } },
   drawGuide(dt) {
@@ -82,57 +82,62 @@ const ui = {
     if (l.demo) { $('end').hidden = true; body.classList.remove('won', 'lesson'); this.coach = null; this.guide(false); this.hint(null); this.say(''); return; }
     $('rule').innerHTML = l.text; $('end').hidden = true; body.classList.remove('won', 'lesson'); $('name').textContent = `${safe.day ? `Daily #${safe.day}` : 'Safe Hands'}: picture ${l.step + 1} of ${RUN_LENGTH}`; this.coach = null; this.guide(false); this.hint(null); shownWord = '';
     $('tests').className = ''; this.pips(); $('look').disabled = safe.looked; $('look').classList.remove('on');
-    this.picked = null; this.say(''); if (safe.first && !l.step && !safe.tried) { this.say('Follow the string from its light end. Every turn round a nail is a token below.'); safe.lead = setTimeout(() => { if (game.level === l && this.pull && !this.picked) { game.follow(); $('follow').classList.add('on'); } }, 900); }
+    this.picked = null; this.say(''); if (safe.first && !l.step && !safe.tried) { this.say('Watch the string. Each turn is a circle below.'); safe.lead = setTimeout(() => { if (game.level === l && this.pull && !this.picked) { game.follow(); $('follow').classList.add('on'); } }, 900); }
   },
   pips() { $('tests').innerHTML = `<div class="pips" role="img" aria-label="Picture ${safe.at + 1} of ${RUN_LENGTH}">${safe.run.map((_, i) => { const r = safe.results[i]; return `<i class="${r ?? ''}${i === safe.at && !r ? 'now' : ''}">${r ? MARK[r] : ''}</i>`; }).join('')}</div>`; },
   tokens(w, out, take) {
     if (game.level.demo) return;
     $('word').classList.toggle('long', w.length > 6); $('word').innerHTML = [...w].map((c) => `<li class="${c === nailOf(c) ? 'cw' : 'ccw'}" style="--c:${NAIL_COLORS[nailOf(c)]}" aria-label="${NAMES[nailOf(c)]} ${c === nailOf(c) ? 'clockwise' : 'anticlockwise'}">${TURN}</li>`).join('');
-    shownWord = w; $('count').textContent = `Nails out: ${out} of ${take}`; this.lift();
+    shownWord = w; $('count').textContent = `Out: ${out} of ${take}`; this.lift();
   },
-  safePulled(was, id, out, take) { $('count').textContent = `Nails out: ${out} of ${take}`; this.say(because(was, id), 'good'); },
+  safePulled(was, id, out, take) { $('count').textContent = `Out: ${out} of ${take}`; this.say(because(was, id), 'good'); },
   /** Written down the moment it is decided, so a reload cannot take back a drop. */
   verdict(ok) { if (!safe || safe.results[safe.at]) return; safe.results[safe.at] = ok ? 'ok' : 'bad'; if (safe.day) saveDaily(); },
   safeEnd(ok, was, id) {
     this.pips(); if (safe.day) return this.dailyStep(ok, was, id);
     if (ok && safe.at < RUN_LENGTH - 1) { safe.at++; safe.tried = false; return showSafe(); }
     const saved = safe.results.filter((r) => r === 'ok').length, best = Number(store.get('safe.best')) || 0; if (ok) { safe.done = true; game.rest(); store.set('safe.best', Math.max(best, saved)); }
-    $('endTitle').textContent = !ok ? 'Dropped it' : saved === RUN_LENGTH ? 'Safe hands' : saved >= 3 ? 'Steady enough' : 'Butterfingers';
-    $('endText').textContent = !ok ? because(was, id) : saved === RUN_LENGTH ? 'Five pictures, not one dropped.' : `${saved} of ${RUN_LENGTH} saved on the first try.${best > saved ? ` Your best is ${best}.` : ''}`;
+    $('endTitle').textContent = !ok ? 'It fell!' : saved === RUN_LENGTH ? 'Perfect!' : saved >= 3 ? 'Good job!' : 'Keep trying!';
+    $('endText').textContent = !ok ? because(was, id) : saved === RUN_LENGTH ? 'You saved all 5 pictures.' : `You saved ${saved} of ${RUN_LENGTH} on the first try.${best > saved ? ` Your best is ${best}.` : ''}`;
     $('stars').hidden = !ok; $('stars').innerHTML = ok ? starRow(runStars(saved)) : ''; if (!ok) safe.tried = true;
-    $('next').hidden = false; $('next').textContent = ok ? 'New run' : 'Try it again'; $('again').hidden = !ok; $('again').classList.remove('main'); $('again').textContent = 'Home'; $('replay').hidden = ok;
+    $('next').hidden = false; $('next').textContent = ok ? 'Play again' : 'Try again'; $('again').hidden = !ok; $('again').classList.remove('main'); $('again').textContent = 'Home'; $('replay').hidden = ok;
     $('end').hidden = false; body.classList.add('won'); this.say(''); $('next').focus({ preventScroll: true });
   },
   /** Next picture of the day; a double tap must not skip one. */
   dailyStep(ok, was, id) {
     const last = safe.at === RUN_LENGTH - 1, mine = safe, at = safe.at, on = () => { if (last) return showDaily(); if (safe !== mine || safe.at !== at) return; safe.at++; showSafe(); }; if (ok) { if (last) game.rest(); return on(); }
-    choices = { next: on }; $('endTitle').textContent = 'Dropped it'; $('endText').textContent = because(was, id); $('stars').hidden = true; $('next').hidden = false; $('next').textContent = last ? 'See your result' : 'Next picture'; $('again').hidden = true; $('replay').hidden = false;
+    choices = { next: on }; $('endTitle').textContent = 'It fell!'; $('endText').textContent = because(was, id); $('stars').hidden = true; $('next').hidden = false; $('next').textContent = last ? 'See result' : 'Next'; $('again').hidden = true; $('replay').hidden = false;
     $('end').hidden = false; body.classList.add('won'); this.say(''); $('next').focus({ preventScroll: true });
   },
   /** The glow reaches turn i of the string; null when it is done. */
   traced(i) {
-    if (i === null) { $('follow').classList.remove('on'); for (const e of $('word').children) e.classList.remove('lit'); if (safe?.first && !safe.at && !this.picked && this.pull) this.say('Tap a nail to see the turns without it.'); return; }
+    if (i === null) { $('follow').classList.remove('on'); for (const e of $('word').children) e.classList.remove('lit'); if (safe?.first && !safe.at && !this.picked && this.pull) this.say('Now tap a nail.'); return; }
     const e = $('word').children[i]; if (!e) return; e.classList.add('lit'); if (!game.level.safe) e.classList.add(i < this.good ? 'fine' : 'stray'); setTimeout(() => e.classList.remove('lit'), 420);
   },
   /** First tap: that nail's turns step aside so the rest can be read. Second tap: pull it. */
   pick(id) {
     if (this.picked === id) { this.picked = null; return game.pullNail?.(id); }
     game.unfollow(); this.picked = id; audio.wrap(); [...$('pulls').children].forEach((b) => { const on = b.dataset.id === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.querySelector('span')?.remove(); if (on) b.insertAdjacentHTML('beforeend', `<span>Pull ${NAMES[id]}</span>`); });
-    [...$('word').children].forEach((e, i) => { e.classList.remove('gone', 'caught', 'lit'); e.classList.toggle('off', nailOf(shownWord[i]) === id); });
-    const l = game.level; if (safe.first && l.word === 'abA') this.say(pull(shownWord, id) ? 'One turn would be left, so it would still hold. Tap again to pull it.' : 'Same color, opposite arrows, side by side: those two undo each other. Nothing would hold it.'); else if (safe.first || safe.tried) this.say('Side by side, same color, opposite arrows? Those undo each other.'); else this.say('');
+    [...$('word').children].forEach((e, i) => { e.classList.remove('gone', 'caught', 'lit', 'left', 'right'); e.classList.toggle('off', nailOf(shownWord[i]) === id); });
+    this.pairs(safe.first || safe.tried); const l = game.level; if (safe.first && l.word === 'abA') this.say(pull(shownWord, id) ? '1 turn is left. It stays up. Tap again to pull.' : 'Same color, opposite arrows: they cancel. Nothing is left. It would fall.'); else if (safe.first || safe.tried) this.say('Next to each other, same color, opposite arrows: they cancel.'); else this.say('');
   },
-  unpick() { this.picked = null; for (const e of $('word').children) e.classList.remove('off'); for (const b of $('pulls').children) { b.classList.remove('on'); b.querySelector('span')?.remove(); } },
+  /** Turns that cancel bump into each other: the rule, without words. */
+  pairs(on) {
+    const live = [...$('word').children].map((e, i) => ({ e, c: shownWord[i] })).filter((q) => !q.e.classList.contains('off')); for (const q of live) q.e.classList.remove('left', 'right');
+    if (on) for (let i = 0; i < live.length - 1; i++) if (live[i + 1].c === inverse(live[i].c)) { live[i].e.classList.add('left'); live[i + 1].e.classList.add('right'); i++; }
+  },
+  unpick() { this.picked = null; for (const e of $('word').children) e.classList.remove('off', 'left', 'right'); for (const b of $('pulls').children) { b.classList.remove('on'); b.querySelector('span')?.remove(); } },
   /** The one look of a run: the next nail tapped slides out and back instead of being pulled. */
-  aim(on) { this.unpick(); game.unfollow(); body.classList.toggle('looking', on); $('look').classList.toggle('on', on); this.say(on ? 'Tap a nail to look at the string without it.' : ''); },
+  aim(on) { this.unpick(); game.unfollow(); body.classList.toggle('looking', on); $('look').classList.toggle('on', on); this.say(on ? 'Tap a nail to test it.' : ''); },
   async glance(id) {
     this.aim(false); safe.looked = true; if (safe.day) saveDaily(); $('look').disabled = true; const w = shownWord, left = pull(w, id), say = $('say'); game.glance(id); this.pulled(w, id);
-    this.say(left ? `Without ${NAMES[id]} it would still hold.` : `Without ${NAMES[id]} it would fall.`, left ? 'good' : 'bad'); const said = say.textContent, l = game.level;
-    await game.wait(2.6); if (game.level !== l || !this.pull) return; for (const e of $('word').children) e.classList.remove('gone', 'caught'); if (say.textContent === said) this.say(safe.day ? 'That was your one look for today.' : 'That was your one look for this run.');
+    this.say(left ? `Without ${NAMES[id]}, it stays up.` : `Without ${NAMES[id]}, it falls.`, left ? 'good' : 'bad'); const said = say.textContent, l = game.level;
+    await game.wait(2.6); if (game.level !== l || !this.pull) return; for (const e of $('word').children) e.classList.remove('gone', 'caught'); if (say.textContent === said) this.say('You have no more tests.');
   },
   askPull(nails, quiet) {
     if (game?.level?.demo) nails = null; this.picked = null;
     this.pull = nails; const box = $('pulls'); box.innerHTML = ''; $('hand').classList.remove('on', 'tap'); if (!nails) return;
-    if (!quiet) this.say(nails.length > 1 ? 'It holds. Tap one of the nails to pull it out.' : 'It holds. Tap the nail to pull it out.');
+    if (!quiet) this.say(nails.length > 1 ? 'Tap a nail to pull it out.' : 'Tap the nail to pull it out.');
     for (const n of nails) { // the nail itself is the button: a tap, a click or a tug all pull it
       const b = document.createElement('button'), go = (e) => { e.preventDefault(); lastTouch = performance.now(); audio.wake(); if (!quiet) return game.pullNail?.(n.id); if (e.type !== 'click' || dragged) return; if (body.classList.contains('looking')) return this.glance(n.id); this.pick(n.id); };
       b.dataset.id = n.id;
@@ -142,13 +147,14 @@ const ui = {
   },
   placePulls() {
     this.pull.forEach((n, i) => { const q = game.stage.toScreen(n.x, n.y, 1.45), b = $('pulls').children[i]; if (b) { b.style.left = q.x + 'px'; b.style.top = q.y + 'px'; b.style.setProperty('--dx', `${Math.min(0, innerWidth - 66 - q.x) + Math.max(0, 66 - q.x)}px`); }
+      if (safe?.first && game.level.word === 'abA' && n.id === 'a' && !body.classList.contains('looking')) { const h = $('hand'); h.style.translate = `${q.x + 4}px ${q.y + 8}px`; h.classList.toggle('on', !game.trace && this.picked !== 'b'); h.classList.add('tap'); }   // the first picture shows what to tap
       if (this.pull.length === 1 && !game.level.safe) { const h = $('hand'); h.style.translate = `${q.x + 4}px ${q.y + 8}px`; h.classList.add('on', 'tap'); } });
   },
-  short() { this.say("That's all the string. Unwind a little."); },
+  short() { this.say('No more string. Go back a little.'); },
   lessonDone(k, fell, id) {
     this.say(''); const other = NAMES[id === 'a' ? 'b' : 'a'];
-    $('endTitle').textContent = k === 1 ? 'No nail, no picture' : fell ? 'Down it came' : 'Still up';
-    $('endText').textContent = k === 1 ? 'The string slipped free, so it fell. Now try it with two nails.' : (fell ? 'That time only one nail was holding it. ' : `The ${other} nail is still holding it. That is the normal way to hang a picture. `) + 'Now for the fun part: set a trap, so it falls whichever nail is pulled.';
+    $('endTitle').textContent = k === 1 ? 'It fell!' : fell ? 'It fell!' : 'It stays up';
+    $('endText').textContent = k === 1 ? 'No nail holds the string. Now try 2 nails.' : (fell ? 'Only 1 nail was holding it. ' : `The ${other} nail still holds it. `) + 'Now make a trap: pull any nail, and it falls.';
     $('stars').hidden = true; $('next').textContent = k === 1 ? 'Two nails' : 'Set a trap'; for (const b of ['again', 'replay']) $(b).hidden = true; $('next').hidden = false; $('end').hidden = false; body.classList.add('won'); $('next').focus({ preventScroll: true });
   },
   // ----- peeking -----
@@ -158,17 +164,17 @@ const ui = {
     const l = game.level, i = l.tests.findIndex((t) => t.gone === [...gone].sort().join('')), falls = left === ''; $('hand').classList.remove('on', 'tap'); body.classList.add('peeking');
     if (i >= 0) this.mark(i, falls === l.tests[i].fall);
     const all = [...$('tests').querySelectorAll('[data-t]')].every((b) => b.classList.contains('ok')), held = list([...new Set(left.toLowerCase())]);
-    this.say(!w ? 'Wind the string round a nail first.' : all ? 'Every check passes. Hook the end on the glowing ring!' : falls ? `Without ${list(gone)}, nothing holds the string. It would fall.` : `Without ${list(gone)}, ${held} still ${left.toLowerCase().replace(/(.)\1+/g, '$1').length > 1 && held.includes(' and ') ? 'hold' : 'holds'} the string.`, i < 0 ? '' : falls === l.tests[i].fall ? 'good' : 'bad');
+    this.say(!w ? 'First, put the string over a nail.' : all ? 'All correct! Drag the end to the ring.' : falls ? `Without ${list(gone)}, it falls.` : `Without ${list(gone)}, it stays up. ${held[0].toUpperCase() + held.slice(1)} ${left.toLowerCase().replace(/(.)\1+/g, '$1').length > 1 && held.includes(' and ') ? 'hold' : 'holds'} it.`, i < 0 ? '' : falls === l.tests[i].fall ? 'good' : 'bad');
     this.pulled(w, gone);
   },
   peekOver() {
     this.pk = (this.pk ?? 0) + 1; body.classList.remove('peeking'); const w = shownWord; shownWord = w; const li = [...$('word').children]; for (const e of li) e.classList.remove('gone', 'caught', 'new');
-    if (this.coach === 'peek') { this.coach = 'wind'; this.say('Blue still has it. Follow the dots: one turn back round blue.'); this.guide(true); }
+    if (this.coach === 'peek') { this.coach = 'wind'; this.say('Blue still holds it. Follow the dots.'); this.guide(true); }
   },
   /** The trail shows why: that nail's turns go, then opposites cancel. */
   async pulled(w, gone) {
     const pk = (this.pk = (this.pk ?? 0) + 1);
-    const li = [...$('word').children]; for (const e of li) e.classList.remove('gone', 'caught'); let live = [...w].map((c, i) => ({ c, el: li[i] }));
+    const li = [...$('word').children]; for (const e of li) e.classList.remove('gone', 'caught', 'left', 'right'); let live = [...w].map((c, i) => ({ c, el: li[i] }));
     for (const q of live) if (gone.includes(nailOf(q.c))) q.el?.classList.add('gone');
     live = live.filter((q) => !gone.includes(nailOf(q.c)));
     await game.wait(0.45); if (pk !== this.pk) return;
@@ -176,31 +182,31 @@ const ui = {
     for (const q of live) q.el?.classList.add('caught');
   },
   say(t, cls = '') { this.lift(); const s = $('say'); s.textContent = t; s.className = cls; },
-  grabbed() { if (this.tipOn) { if (PLANS[game.level.rule].steps) this.full(false); else this.tip(false); } if (this.coach === 'peek') { this.coach = 'wind'; this.guide(true); $('hand').classList.remove('on', 'tap'); this.say('Follow the dots: one turn back round blue.'); return; } if ($('say').className || /Drag|Take|Try|Both|Over|Go|That|Tap|Every|Without/.test($('say').textContent)) this.say(''); },
+  grabbed() { if (this.tipOn) { if (PLANS[game.level.rule].steps) this.full(false); else this.tip(false); } if (this.coach === 'peek') { this.coach = 'wind'; this.guide(true); $('hand').classList.remove('on', 'tap'); this.say('Follow the dots.'); return; } if ($('say').className || /Drag|Take|Try|Both|Over|Go|That|Tap|Every|Without/.test($('say').textContent)) this.say(''); },
   mode(m) { body.classList.toggle('busy', m !== 'wind' && !game?.level?.demo); },
   testing(i) { if (i <= 0) this.clearMarks(); for (const b of $('tests').querySelectorAll('[data-t]')) b.classList.toggle('now', +b.dataset.t === i); if (i < 0 && game.fails >= 2) $('hint').classList.add('nudge'); },
   result(i, ok) { this.mark(i, ok); },
   rewinding() { },
-  pads(mode) { if (game?.level?.demo) return innerHeight < 480 ? { top: 40, bottom: 160 } : { top: 110, bottom: innerWidth > 680 ? 270 : 330 }; if (game?.level?.safe && innerHeight < 480 && mode === 'hang') return { top: 74, bottom: 48 }; const h = innerHeight, hd = (game?.level?.safe ? 22 : 0) + document.querySelector('header').offsetHeight - (game?.level?.tests.length > 6 ? 6 : 34); if (mode === 'wind' && this.reading) { const t = $('tip').getBoundingClientRect(); return h < 480 ? { top: hd, bottom: 60, right: 345 } : { top: Math.min(hd + 8, h * 0.42), bottom: Math.min(h * 0.62, h - t.top + 14) }; } const goals = $('tests').offsetHeight + (h < 480 ? 14 : 26); if (!game?.level?.safe && !game?.level?.lesson && (mode === 'hang' || mode === 'pull')) return { top: Math.min(goals, h * 0.34), bottom: h < 480 ? 58 : Math.min(172, h * 0.24) }; return mode === 'fall' ? { top: Math.min(hd * 0.6, h * 0.12), bottom: Math.min(180, h * 0.24) } : { top: Math.min(hd, h * (h > innerWidth ? 0.42 : 0.32)), bottom: mode === 'wind' ? Math.min(120, h * 0.18) : Math.min(196, h * 0.3) }; },
+  pads(mode) { if (game?.level?.demo) return innerHeight < 480 ? { top: 40, bottom: 160 } : { top: 110, bottom: innerWidth > 680 ? 270 : 330 }; if (game?.level?.safe && innerHeight < 480 && mode === 'hang') return { top: 74, bottom: 48 }; const h = innerHeight, hd = (game?.level?.safe ? 22 : 0) + document.querySelector('header').offsetHeight - (game?.level?.tests.length > 6 ? 6 : 34); if (mode === 'wind' && this.reading) { const t = $('tip').getBoundingClientRect(); return h < 480 ? { top: hd, bottom: 60, right: 345 } : { top: Math.min(hd + 24, h * 0.44), bottom: Math.min(h * 0.62, h - t.top + 14) }; } const goals = $('tests').offsetHeight + (h < 480 ? 14 : 26); if (!game?.level?.safe && !game?.level?.lesson && (mode === 'hang' || mode === 'pull')) return { top: Math.min(goals, h * 0.34), bottom: h < 480 ? 58 : Math.min(172, h * 0.24) }; return mode === 'fall' ? { top: Math.min(hd * 0.6, h * 0.12), bottom: Math.min(180, h * 0.24) } : { top: Math.min(hd + (h > innerWidth || h < 480 ? 0 : 26), h * (h > innerWidth ? 0.42 : 0.36)), bottom: mode === 'wind' ? Math.min(120, h * 0.18) : Math.min(196, h * 0.3) }; },
   hint(step, nails) {
     if (game?.level.lesson) return;
     const svg = $('arrows'); svg.innerHTML = ''; clearTimeout(this.ht); if (!step) return; $('hint').classList.remove('nudge');
-    if (step.hook) return this.say('That will do it. Hook the end on the glowing ring.');
+    if (step.hook) return this.say('It works! Drag the end to the ring.');
     const n = nails.find((q) => q.id === step.nail), c = game.stage.toScreen(n.x, n.y, 1.2), e = game.stage.toScreen(n.x + 1.0, n.y, 1.2), r = e.x - c.x, s = step.letter === step.nail ? 1 : -1;
     const x = (a) => (c.x - s * Math.cos(a) * r).toFixed(1), y = (a) => (c.y - Math.sin(a) * r).toFixed(1), a0 = -0.7, a1 = Math.PI + 0.6;
     const tx = Math.sin(a1) * s, ty = -Math.cos(a1), px = +x(a1), py = +y(a1), L = 15, W = 10;   // travel direction at the tip
     svg.innerHTML = `<path class="run" pathLength="1" d="M${x(a0)} ${y(a0)}A${r} ${r} 0 1 ${s > 0 ? 1 : 0} ${px} ${py}"/><path class="tip" d="M${px + tx * L} ${py + ty * L}L${px - ty * W} ${py + tx * W}L${px + ty * W} ${py - tx * W}Z"/>`;
-    this.say(step.undo ? `Unwind the last turn: back over the ${NAMES[step.nail]} nail, ${s > 0 ? 'clockwise' : 'anticlockwise'}.` : `Next: over the ${NAMES[step.nail]} nail, ${s > 0 ? 'clockwise' : 'anticlockwise'}.`);
+    this.say(step.undo ? `Go back: ${NAMES[step.nail]} nail. Follow the arrow.` : `Next: ${NAMES[step.nail]} nail. Follow the arrow.`);
     this.ht = setTimeout(() => { svg.innerHTML = ''; }, 9000);
   },
   win(n, l) {
     const par = l.par, before = gained(l), got = starsFor(n, par); store.set('best.' + l.id, Math.min(n, bestOf(l))); const next = LEVELS[l.index + 1], done = LEVELS.filter((q) => gained(q)).length;
     store.set('at', (next ?? l).id); const turned = next && next.chapter !== l.chapter;
-    $('endTitle').textContent = turned ? `${CHAPTERS[l.chapter].name}: done` : done === LEVELS.length ? 'Master thief' : got === 3 ? ['Down it goes', 'Perfect trap', 'Clean getaway'][l.index % 3] : 'Trap sprung';
-    const why = ['You built a trap: pull either nail, and the other lets go as well.', 'Out over both, back over both. That is the whole secret.', 'Take one nail away and the turns left on the other cancel out, one way against the other.'][l.index];
-    $('endText').textContent = (why ?? (got === 3 ? `${turns(n)}, and nobody can do it in fewer.` : '')) + (got < 3 ? ` It took ${turns(n)}. ${par} earns three stars.` : '') + (turned ? ` Next: ${CHAPTERS[next.chapter].name.toLowerCase()}, in a new room.` : done === LEVELS.length ? ' That was every picture in the house.' : '');
+    $('endTitle').textContent = turned ? `${CHAPTERS[l.chapter].name}: done` : done === LEVELS.length ? 'You did it all!' : got === 3 ? ['Great trap!', 'Perfect!', 'Well done!'][l.index % 3] : 'It works!';
+    const why = ['You made a trap! Pull any nail, and it falls.', 'Go over both nails, then back over both. That is the trick.', 'Pull one nail, and the turns on the other nail cancel.'][l.index];
+    $('endText').textContent = (why ?? (got === 3 ? `${turns(n)}. This is the best possible!` : '')) + (got < 3 ? ` You used ${turns(n)}. Use ${par} for 3 stars.` : '') + (turned ? ` Next: ${CHAPTERS[next.chapter].name}.` : done === LEVELS.length ? ' You finished every level.' : '');
     $('stars').innerHTML = starRow(got); $('stars').hidden = false; void before;
-    for (const b of ['again', 'replay']) $(b).hidden = false; $('again').classList.toggle('main', !next); $('again').textContent = got < 3 ? 'Try for 3 stars' : 'Hang it again'; $('next').hidden = !next; $('next').textContent = turned ? 'Next chapter' : 'Next picture';
+    for (const b of ['again', 'replay']) $(b).hidden = false; $('again').classList.toggle('main', !next); $('again').textContent = got < 3 ? 'Try for 3 stars' : 'Play again'; $('next').hidden = !next; $('next').textContent = 'Next';
     $('end').hidden = false; body.classList.add('won'); this.coach = null; this.guide(false); this.say(''); $(next ? 'next' : 'again').focus({ preventScroll: true });
   },
 };
@@ -247,12 +253,12 @@ function showDaily() {
   const d = safe?.day ? { n: safe.day, results: safe.results } : read('daily'), saved = d.results.filter((r) => r === 'ok').length, s = addDay(read('streak'), d.n, saved), run = streakNow(s, today()); store.set('streak', JSON.stringify(s));
   closePanels(); body.classList.remove('home'); $('home').hidden = true; clearTimeout(safe?.lead); ui.say(''); $('tests').innerHTML = '';
   $('endTitle').textContent = `Daily #${d.n}: ${saved} of ${RUN_LENGTH}`; $('stars').className = 'marks'; $('stars').hidden = false; $('stars').innerHTML = d.results.map((r, i) => `<i class="${r}" style="--i:${i}">${MARK[r]}</i>`).join('');
-  $('endText').textContent = `${saved === RUN_LENGTH ? 'Not one dropped. ' : ''}${run > 1 ? `${run} days in a row. ` : ''}${s.played > 1 ? `Best streak ${s.best}, perfect days ${s.perfect}. ` : ''}Next one in ${untilNext()}.`;
-  $('next').hidden = false; $('next').textContent = 'Share result'; $('again').hidden = false; $('again').classList.remove('main'); $('again').textContent = 'Home'; $('replay').hidden = true; $('end').hidden = false; body.classList.add('won'); $('next').focus({ preventScroll: true });
+  $('endText').textContent = `${saved === RUN_LENGTH ? 'You saved them all! ' : ''}${run > 1 ? `${run} days in a row. ` : ''}${s.played > 1 ? `Best: ${s.best} days. ` : ''}New pictures in ${untilNext()}.`;
+  $('next').hidden = false; $('next').textContent = 'Share'; $('again').hidden = false; $('again').classList.remove('main'); $('again').textContent = 'Home'; $('replay').hidden = true; $('end').hidden = false; body.classList.add('won'); $('next').focus({ preventScroll: true });
   choices = { again: showHome, next: async () => {
     const text = shareText(d.n, d.results, run, `${location.origin}${location.pathname}#daily`), b = $('next');
     if (coarse && navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied, ready to paste'; } catch { b.textContent = 'Could not copy'; } setTimeout(() => { if (choices) b.textContent = 'Share result'; }, 2200);
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied!'; } catch { b.textContent = 'Could not copy'; } setTimeout(() => { if (choices) b.textContent = 'Share'; }, 2200);
   } };
 }
 function leaveSafe() { clearTimeout(safe?.lead); safe = null; $('cut').classList.remove('on'); }
@@ -261,9 +267,9 @@ function showHome() {
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   closePanels(); leaveSafe(); const n = today(), d = read('daily'), begun = d?.n === n && d.results?.length, days = streakNow(read('streak'), n);
   $('dailyDate').textContent = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); $('dailyStreak').textContent = days ? `${days} day${days > 1 ? 's' : ''} in a row` : '';
-  $('dailyAt').textContent = finished(d, n) ? `${d.results.filter((r) => r === 'ok').length} of ${RUN_LENGTH} today. Next one in ${untilNext()}.` : begun ? `Carry on at picture ${begun + 1} of ${RUN_LENGTH}.` : 'Same five pictures for everyone, one chance each.';
+  $('dailyAt').textContent = finished(d, n) ? `${d.results.filter((r) => r === 'ok').length} of ${RUN_LENGTH} today. New in ${untilNext()}.` : begun ? `Continue: picture ${begun + 1} of ${RUN_LENGTH}.` : '5 new pictures every day.';
   const solved = LEVELS.filter((l) => gained(l)).length, best = Number(store.get('safe.best')) || 0, fresh = !store.get('learned') && !best;
-  $('trapAt').textContent = solved ? `${solved} of ${LEVELS.length} solved` : store.get('learned') ? `Level ${current().index + 1} of ${LEVELS.length}` : 'Start here, it takes a minute'; $('safeAt').textContent = best ? `Best run: ${best} of ${RUN_LENGTH}` : 'New'; $('goTrap').classList.toggle('first', fresh);
+  $('trapAt').textContent = solved ? `${solved} of ${LEVELS.length} done` : store.get('learned') ? `Level ${current().index + 1} of ${LEVELS.length}` : 'Start here'; $('safeAt').textContent = best ? `Best: ${best} of ${RUN_LENGTH}` : 'New'; $('goTrap').classList.toggle('first', fresh);
   body.classList.remove('safe', 'busy', 'looking', 'peeking'); body.classList.add('home'); $('home').hidden = false; game.start(DEMO);
 }
 function startSafe() { closePanels(); leaveSafe(); safe = { first: !store.get('safe.best'), lead: 0, run: makeRun(window.__seed ?? (Math.random() * 2 ** 31) | 0, !store.get('safe.best')), at: 0, results: [], looked: false, tried: false }; showSafe(); }
