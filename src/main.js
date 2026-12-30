@@ -2,9 +2,10 @@ import { Stage } from './scene/stage.js';
 import { Game } from './game/game.js';
 import { Audio } from './game/audio.js';
 import { LEVELS, CHAPTERS, LESSONS, NAMES, PICTURES, starsFor } from './game/levels.js';
+import { makeRun, because, runStars, RUN_LENGTH } from './game/safe.js';
 import { THEMES } from './scene/themes.js';
 import { NAIL_COLORS } from './scene/nails.js';
-import { nailOf, inverse } from './core/word.js';
+import { nailOf, inverse, pull } from './core/word.js';
 
 const bestOf = (l) => Number(store.get('best.' + l.id)) || Infinity, gained = (l) => (bestOf(l) < Infinity ? starsFor(bestOf(l), l.par) : 0);
 const list = (ids) => { const n = [...ids].map((c) => NAMES[c]); return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n.at(-1) : n[0]; };
@@ -27,6 +28,7 @@ function paintUi(id) {
 }
 const ui = {
   level(l) {
+    body.classList.toggle('safe', !!l.safe); body.classList.remove('looking', 'peeking'); if (l.safe) return this.safeLevel(l);
     $('rule').innerHTML = l.text; $('end').hidden = true; body.classList.remove('won');
     $('name').textContent = l.lesson ? '' : `Level ${l.index + 1}: ${l.title}`;
     const row = (fall) => { const chips = l.tests.map((t, i) => (t.fall === fall ? `<button data-t="${i}" aria-label="See it without ${list(t.gone)}. It must ${fall ? 'fall' : 'hold'}.">${[...t.gone].map(dot).join('')}</button>` : '')).join(''); return chips && `<div class="${fall ? 'fall' : 'stay'}"><b>${ICON[fall ? 'fall' : 'stay']}Must ${fall ? 'fall' : 'hold'} without</b>${chips}</div>`; };
@@ -56,18 +58,47 @@ const ui = {
     const k = (d - at[i - 1]) / Math.max(1e-3, at[i] - at[i - 1]), x = p[i - 1].x + (p[i].x - p[i - 1].x) * k, y = p[i - 1].y + (p[i].y - p[i - 1].y) * k;
     hand.style.translate = `${x}px ${y}px`; hand.classList.toggle('on', handT > 0 && t < 1.12); hand.classList.remove('tap');
   },
-  askPull(nails) {
+  // ----- Safe Hands -----
+  safeLevel(l) {
+    $('rule').innerHTML = l.text; $('end').hidden = true; body.classList.remove('won', 'lesson'); $('name').textContent = `Safe Hands: picture ${l.step + 1} of ${RUN_LENGTH}`; this.coach = null; this.guide(false); this.hint(null); shownWord = '';
+    $('tests').className = ''; this.pips(); $('look').disabled = safe.looked; $('look').classList.remove('on');
+    this.say(l.step || safe.tried ? '' : 'The string is already wound. Tap a nail you think it can do without.');
+  },
+  pips() { $('tests').innerHTML = `<div class="pips" role="img" aria-label="Picture ${safe.at + 1} of ${RUN_LENGTH}">${safe.run.map((_, i) => { const r = safe.results[i]; return `<i class="${r ?? ''}${i === safe.at && !r ? 'now' : ''}">${r ? MARK[r] : ''}</i>`; }).join('')}</div>`; },
+  tokens(w, out, take) {
+    $('word').classList.toggle('long', w.length > 6); $('word').innerHTML = [...w].map((c) => `<li class="${c === nailOf(c) ? 'cw' : 'ccw'}" style="--c:${NAIL_COLORS[nailOf(c)]}" aria-label="${NAMES[nailOf(c)]} ${c === nailOf(c) ? 'clockwise' : 'anticlockwise'}">${TURN}</li>`).join('');
+    shownWord = w; $('count').textContent = `Nails out: ${out} of ${take}`;
+  },
+  safePulled(was, id, out, take) { $('count').textContent = `Nails out: ${out} of ${take}`; this.say(because(was, id), 'good'); },
+  safeEnd(ok, was, id) {
+    if (!safe.results[safe.at]) safe.results[safe.at] = ok ? 'ok' : 'bad'; this.pips();
+    if (ok && safe.at < RUN_LENGTH - 1) { safe.at++; safe.tried = false; return showSafe(); }
+    const saved = safe.results.filter((r) => r === 'ok').length, best = Number(store.get('safe.best')) || 0; if (ok) { safe.done = true; game.rest(); store.set('safe.best', Math.max(best, saved)); }
+    $('endTitle').textContent = !ok ? 'Dropped it' : saved === RUN_LENGTH ? 'Safe hands' : saved >= 3 ? 'Steady enough' : 'Butterfingers';
+    $('endText').textContent = !ok ? because(was, id) : saved === RUN_LENGTH ? 'Five pictures, not one dropped.' : `${saved} of ${RUN_LENGTH} saved on the first try.${best > saved ? ` Your best is ${best}.` : ''}`;
+    $('stars').hidden = !ok; $('stars').innerHTML = ok ? starRow(runStars(saved)) : ''; if (!ok) safe.tried = true;
+    $('next').hidden = false; $('next').textContent = ok ? 'New run' : 'Try it again'; $('again').hidden = !ok; $('again').classList.remove('main'); $('again').textContent = 'Back to the levels'; $('replay').hidden = ok;
+    $('end').hidden = false; body.classList.add('won'); this.say(''); $('next').focus({ preventScroll: true });
+  },
+  /** The one look of a run: the next nail tapped slides out and back instead of being pulled. */
+  aim(on) { body.classList.toggle('looking', on); $('look').classList.toggle('on', on); this.say(on ? 'Tap a nail to look at the string without it.' : ''); },
+  async glance(id) {
+    this.aim(false); safe.looked = true; $('look').disabled = true; const w = shownWord, left = pull(w, id), say = $('say'); game.glance(id); this.pulled(w, id);
+    this.say(left ? `Without ${NAMES[id]} it would still hold.` : `Without ${NAMES[id]} it would fall.`, left ? 'good' : 'bad'); const said = say.textContent, l = game.level;
+    await game.wait(2.6); if (game.level !== l || !this.pull) return; for (const e of $('word').children) e.classList.remove('gone', 'caught'); if (say.textContent === said) this.say('That was your one look for this run.');
+  },
+  askPull(nails, quiet) {
     this.pull = nails; const box = $('pulls'); box.innerHTML = ''; $('hand').classList.remove('on', 'tap'); if (!nails) return;
-    this.say(nails.length > 1 ? 'It holds. Tap one of the nails to pull it out.' : 'It holds. Tap the nail to pull it out.');
+    if (!quiet) this.say(nails.length > 1 ? 'It holds. Tap one of the nails to pull it out.' : 'It holds. Tap the nail to pull it out.');
     for (const n of nails) { // the nail itself is the button: a tap, a click or a tug all pull it
-      const b = document.createElement('button'), go = (e) => { e.preventDefault(); lastTouch = performance.now(); audio.wake(); game.pullNail?.(n.id); };
-      b.innerHTML = `<i></i><span>${nails.length > 1 ? `Pull ${NAMES[n.id]}` : 'Pull the nail'}</span>`; b.onpointerdown = go; b.onclick = go; box.append(b);
+      const b = document.createElement('button'), go = (e) => { e.preventDefault(); lastTouch = performance.now(); audio.wake(); if (!quiet) return game.pullNail?.(n.id); if (e.type !== 'click') return; if (body.classList.contains('looking')) return this.glance(n.id); game.pullNail?.(n.id); };
+      b.innerHTML = quiet ? '<i></i>' : `<i></i><span>${nails.length > 1 ? `Pull ${NAMES[n.id]}` : 'Pull the nail'}</span>`; if (quiet) b.setAttribute('aria-label', `Pull the ${NAMES[n.id]} nail`); b.onpointerdown = go; b.onclick = go; box.append(b);
     }
     this.placePulls();
   },
   placePulls() {
     this.pull.forEach((n, i) => { const q = game.stage.toScreen(n.x, n.y, 1.45), b = $('pulls').children[i]; if (b) { b.style.left = q.x + 'px'; b.style.top = q.y + 'px'; }
-      if (this.pull.length === 1) { const h = $('hand'); h.style.translate = `${q.x + 4}px ${q.y + 8}px`; h.classList.add('on', 'tap'); } });
+      if (this.pull.length === 1 && !game.level.safe) { const h = $('hand'); h.style.translate = `${q.x + 4}px ${q.y + 8}px`; h.classList.add('on', 'tap'); } });
   },
   short() { this.say("That's all the string. Unwind a little."); },
   lessonDone(k, fell, id) {
@@ -93,7 +124,7 @@ const ui = {
   /** The trail shows why: that nail's turns go, then opposites cancel. */
   async pulled(w, gone) {
     const pk = (this.pk = (this.pk ?? 0) + 1);
-    const li = [...$('word').children]; let live = [...w].map((c, i) => ({ c, el: li[i] }));
+    const li = [...$('word').children]; for (const e of li) e.classList.remove('gone', 'caught'); let live = [...w].map((c, i) => ({ c, el: li[i] }));
     for (const q of live) if (gone.includes(nailOf(q.c))) q.el?.classList.add('gone');
     live = live.filter((q) => !gone.includes(nailOf(q.c)));
     await game.wait(0.45); if (pk !== this.pk) return;
@@ -106,7 +137,7 @@ const ui = {
   testing(i) { if (i <= 0) this.clearMarks(); for (const b of $('tests').querySelectorAll('[data-t]')) b.classList.toggle('now', +b.dataset.t === i); if (i < 0 && game.fails >= 2) $('hint').classList.add('nudge'); },
   result(i, ok) { this.mark(i, ok); },
   rewinding() { },
-  pads(mode) { const h = innerHeight, hd = document.querySelector('header').offsetHeight - (game?.level?.tests.length > 6 ? 6 : 34); return mode === 'fall' ? { top: Math.min(hd * 0.6, h * 0.12), bottom: Math.min(180, h * 0.24) } : { top: Math.min(hd, h * 0.32), bottom: mode === 'wind' ? Math.min(120, h * 0.18) : Math.min(196, h * 0.3) }; },
+  pads(mode) { if (game?.level?.safe && innerHeight < 480 && mode === 'hang') return { top: 74, bottom: 48 }; const h = innerHeight, hd = document.querySelector('header').offsetHeight - (game?.level?.tests.length > 6 ? 6 : 34); return mode === 'fall' ? { top: Math.min(hd * 0.6, h * 0.12), bottom: Math.min(180, h * 0.24) } : { top: Math.min(hd, h * 0.32), bottom: mode === 'wind' ? Math.min(120, h * 0.18) : Math.min(196, h * 0.3) }; },
   hint(step, nails) {
     if (game?.level.lesson) return;
     const svg = $('arrows'); svg.innerHTML = ''; clearTimeout(this.ht); if (!step) return; $('hint').classList.remove('nudge');
@@ -151,8 +182,16 @@ async function boot() {
 }
 
 function play(level) {
-  closePanels(); game.start(level); game.stage.setPainting(level.lesson ? null : PICTURES[level.index % PICTURES.length]);
+  closePanels(); safe = null; $('cut').classList.remove('on'); game.start(level); game.stage.setPainting(level.lesson ? null : PICTURES[level.index % PICTURES.length]);
   if (level.lesson) return; store.set('learned', '1'); store.set('at', level.id); if (!store.get('design')) window.__go?.(CHAPTERS[level.chapter].room, true);
+}
+/** Safe Hands: five pictures in a row, and which of them were saved first time. */
+let safe = null;
+function startSafe() { closePanels(); safe = { run: makeRun(window.__seed ?? (Math.random() * 2 ** 31) | 0, !store.get('safe.best')), at: 0, results: [], looked: false, tried: false }; showSafe(); }
+async function showSafe() {
+  const cut = $('cut'), mine = safe; cut.classList.add('on'); await new Promise((r) => setTimeout(r, calmQuery.matches ? 20 : 300)); if (safe !== mine) return;
+  if (!store.get('design')) await window.__go?.('salon', true); await game.stage.setPainting(PICTURES[(safe.at * 2 + 1) % PICTURES.length]); if (safe !== mine) return cut.classList.remove('on');
+  game.start(safe.run[safe.at]); cut.classList.remove('on');
 }
 function current() { return LEVELS.find((l) => l.id === store.get('at')) ?? LEVELS[Math.min(LEVELS.length - 1, LEVELS.findLastIndex((l) => gained(l)) + 1)]; }
 const panels = [['menu', 'levels'], ['scenes', 'scene']];
@@ -160,7 +199,7 @@ function closePanels(except) { for (const [p, b] of panels) if (p !== except) { 
 function togglePanel(p, b) { const open = $(p).hidden; closePanels(p); $(p).hidden = !open; $(b).setAttribute('aria-expanded', open); if (open) ui.say(''); return open; }
 function menu() {
   const total = LEVELS.reduce((a, l) => a + gained(l), 0);
-  $('menu').innerHTML = `<p>${STAR.replace('<svg', '<svg class="star on"')}${total} of ${LEVELS.length * 3} stars</p>` + CHAPTERS.map((c, i) => `<h2>${c.name}</h2><div>${LEVELS.filter((l) => l.chapter === i).map((l) => { const g = gained(l); return `<button data-i="${l.index}" class="${g ? 'done' : ''}" aria-label="Level ${l.index + 1}, ${l.title}${g ? `, ${g} of 3 stars` : ''}" title="${l.title}" aria-current="${l === game.level}">${l.index + 1}<span>${starRow(g)}</span></button>`; }).join('')}</div>`).join('') + '<button class="wide" data-i="how">How to play</button>';
+  $('menu').innerHTML = `<button class="mode" data-i="safe"><svg viewBox="0 0 24 24"><path d="M4 10h16v10H4zM12 10V3M9.500 3h5"/><path d="m9 15 2 2 4-4"/></svg><div style="display:block">Safe Hands<small>Which nails can it do without?</small></div><span>${starRow(Number(store.get('safe.best')) ? runStars(Number(store.get('safe.best'))) : 0)}</span></button>` + `<p>${STAR.replace('<svg', '<svg class="star on"')}${total} of ${LEVELS.length * 3} stars</p>` + CHAPTERS.map((c, i) => `<h2>${c.name}</h2><div>${LEVELS.filter((l) => l.chapter === i).map((l) => { const g = gained(l); return `<button data-i="${l.index}" class="${g ? 'done' : ''}" aria-label="Level ${l.index + 1}, ${l.title}${g ? `, ${g} of 3 stars` : ''}" title="${l.title}" aria-current="${l === game.level}">${l.index + 1}<span>${starRow(g)}</span></button>`; }).join('')}</div>`).join('') + '<button class="wide" data-i="how">How to play</button>';
 }
 /** Rooms: every design is the same game, so switching never loses your place. */
 function rooms(stage) {
@@ -178,7 +217,7 @@ function loop(stage) {
   const set = (k) => { stage.scale = k; if (k < 0.75) stage.post.dof = false; stage.resize(); game.refit(false); slow = sum = n = 0; warm = 12; };
   const frame = (now) => {
     requestAnimationFrame(frame); const ms = now - last;
-    if (game.mode === 'wind' && !game.held && !game.auto && !guideOn && now - lastTouch > 20000 && ms < 30) return;   // rest the battery when nobody is playing
+    if ((game.mode === 'wind' || (game.level.safe && ui.pull)) && !game.held && !game.auto && !guideOn && now - lastTouch > 20000 && ms < 30) return;   // rest the battery when nobody is playing
     last = now; if (document.hidden) return;
     game.update(ms / 1000); stage.render(); ui.drawGuide(ms / 1000); times.push(ms); if (times.length > 600) times.shift();
     if (off || ++warm < 20 || ms > 1500) return;
@@ -196,7 +235,7 @@ let lastTouch = performance.now();
 function input(stage) {
   let id = null, tap = null;
   canvas.addEventListener('pointerdown', (e) => { audio.wake(); lastTouch = performance.now(); if (id !== null || (e.pointerType === 'mouse' && e.button)) return; e.preventDefault();
-    if (!/wind|won/.test(game.mode) && !game.level.lesson) game.hurry = true;             // a tap hurries the pulls along
+    if (!/wind|won/.test(game.mode) && !game.level.lesson && !game.level.safe) game.hurry = true;             // a tap hurries the pulls along
     const nail = game.mode === 'wind' && !game.level.lesson && game.nailAt(e.clientX, e.clientY); tap = nail ? { nail, x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
     if (game.grab(e.clientX, e.clientY, !!nail)) { id = e.pointerId; canvas.classList.add('held'); try { canvas.setPointerCapture(id); } catch { /* synthetic pointers */ } } });
   canvas.addEventListener('pointermove', (e) => { lastTouch = performance.now();
@@ -211,11 +250,11 @@ function input(stage) {
     ui.grabbed(); e.preventDefault();
   });
   const on = (b, f) => $(b).addEventListener('click', () => { audio.wake(); lastTouch = performance.now(); f(); });
-  on('undo', () => game.undo()); on('clear', () => game.clear()); on('hint', () => game.hint()); on('again', () => game.again()); on('replay', () => game.replay());
-  on('next', () => play(game.level.lesson === 1 ? LESSONS[1] : game.level.lesson ? current() : LEVELS[game.level.index + 1])); on('skip', () => play(current()));
+  on('undo', () => game.undo()); on('clear', () => game.clear()); on('hint', () => game.hint()); on('again', () => (game.level.safe ? play(current()) : game.again())); on('look', () => { if (game.level.safe && ui.pull) ui.aim(!body.classList.contains('looking')); }); on('replay', () => game.replay());
+  on('next', () => (game.level.safe ? (safe.done ? startSafe() : showSafe()) : play(game.level.lesson === 1 ? LESSONS[1] : game.level.lesson ? current() : LEVELS[game.level.index + 1]))); on('skip', () => play(current()));
   $('tests').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { audio.wake(); lastTouch = performance.now(); game.peek(game.level.tests[b.dataset.t].gone); } });
-  on('levels', () => { if (togglePanel('menu', 'levels')) menu(); });
-  $('menu').addEventListener('click', (e) => { const i = e.target.closest('button')?.dataset.i; if (i) play(i === 'how' ? LESSONS[0] : LEVELS[i]); });
+  on('levels', () => { if (togglePanel('menu', 'levels')) menu(); store.set('safe.seen', '1'); $('levels').classList.remove('fresh'); }); $('levels').classList.toggle('fresh', !store.get('safe.seen'));
+  $('menu').addEventListener('click', (e) => { const i = e.target.closest('button')?.dataset.i; if (i === 'safe') startSafe(); else if (i) play(i === 'how' ? LESSONS[0] : LEVELS[i]); });
   on('sound', () => { const m = !audio.muted; audio.mute(m); store.set('sound', m ? 'off' : 'on'); $('sound').setAttribute('aria-pressed', !m); });
   $('sound').setAttribute('aria-pressed', !audio.muted);
 }

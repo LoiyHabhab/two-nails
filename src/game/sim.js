@@ -110,6 +110,32 @@ export function afterPull(word, gone, sim, path, cord) {
   return { left, nails, anchors, joints, hang: left ? new Hanging(left, nails, pose) : null };
 }
 
+/**
+ * Another nail out, with the string already slipped. The turns that still hold stay exactly where
+ * they are; everything between them, turns that just let go included, becomes one loose stretch
+ * that starts from where it is drawn. A side whose first turn is unchanged is not disturbed at all.
+ * parts: loose, turn, loose, turn … loose;  held[k]: { nail, letters } of the k-th turn.
+ */
+export function pullAgain(word, id, sim, parts, held) {
+  const left = pull(word, id), list = survivors(word, id), nails = sim.nails.filter((n) => n.id !== id), at = new Map(list.map((l, i) => [l, i]));
+  const stay = held.map((h, k) => (h.letters.some((l) => at.has(l)) ? k : -1)).filter((k) => k >= 0), pts = (i) => (parts[i] instanceof Loose ? parts[i].p : parts[i]);
+  const join = (from, to) => { const out = []; for (let i = from; i <= to; i++) { const a = pts(i); for (let k = i > from ? 3 : 0; k < a.length; k++) out.push(a[k]); } return new Float32Array(out); };
+  if (!stay.length) return { left, nails, parts: null, held: [], hang: null };
+  const next = []; let from = 0;
+  const loose = (to) => { if (from === to && parts[from] instanceof Loose) { parts[from].still = false; parts[from].calm = 0; next.push(parts[from]); } else { const a = join(from, to); next.push(new Loose(a, a.length / 3)); } };
+  for (const k of stay) { loose(2 * k); next.push(parts[2 * k + 1]); from = 2 * k + 2; } loose(parts.length - 1);
+  const length = (a) => { let L = 0; for (let i = 3; i < a.length; i += 3) L += Math.hypot(a[i] - a[i - 3], a[i + 1] - a[i - 2], a[i + 2] - a[i - 1]); return L; };
+  const { x, y, th, vx, vy, w } = sim, pose = { x, y, th, vx, vy, w, left: sim.left, right: sim.right, run: sim.run, grips: [...sim.grips], extra: [...sim.extra], rollL: sim.rollL, rollR: sim.rollR };
+  const grip = (k, i) => { const n = held[k].nail, a = parts[2 * k + 1]; return Math.atan2(a[i + 1] - n.y, a[i] - n.x); }, a = stay[0], b = stay.at(-1), most = Math.min(held[a].nail.y, held[b].nail.y) - FLOOR_Y - 11;
+  if (a) { pose.left = length(next[0].p) + 0.02; pose.grips[0] = grip(a, 0); pose.extra[0] = 0; pose.rollL = undefined; pose.run = RUN; }
+  if (b !== held.length - 1) { pose.right = length(next.at(-1).p) + 0.02; pose.grips[1] = grip(b, parts[2 * b + 1].length - 3); pose.extra[1] = 0; pose.rollR = undefined; pose.run = RUN; }
+  const s = pose.left < pose.right ? 0 : 1, key = s ? 'right' : 'left', low = pose[key], ring = eye(s ? 1 : -1, x, y, th), hold = held[s ? b : a].nail;
+  const cap = Math.max(most, Math.hypot(ring.x - hold.x, ring.y - hold.y) + 0.4);   // it cannot snag shorter than it already is
+  if (low + pose.run > cap) pose.run = Math.max(0, cap - low);
+  if (low > cap) { pose.extra[s] += low - cap; pose[key] = cap; }
+  return { left, nails, parts: next, held: stay.map((k) => ({ nail: held[k].nail, letters: held[k].letters.filter((l) => at.has(l)).map((l) => at.get(l)) })), hang: new Hanging(left, nails, pose) };
+}
+
 /** The fall: a box against floor, wall and skirting. */
 export class Falling {
   constructor({ x, y, th, vx, vy, w }, onHit = () => {}) {

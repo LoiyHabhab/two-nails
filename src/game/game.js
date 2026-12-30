@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { reduce, pull, falls, crossings, wordOfPath, inverse, nailOf } from '../core/word.js';
+import { reduce, pull, survivors, falls, crossings, wordOfPath, inverse, nailOf } from '../core/word.js';
 import { taut } from '../core/taut.js';
 import { cord, WRAP } from '../scene/ropepath.js';
 import { FRAME, FLOOR_Y } from '../scene/stage.js';
-import { Hanging, Falling, Loose, layer, afterPull, resample, G } from './sim.js';
+import { Hanging, Falling, Loose, layer, afterPull, pullAgain, resample, G } from './sim.js';
 import { NAMES, nextStep } from './levels.js';
 
 const EYE_L = { x: -FRAME.eyeX, y: FRAME.eyeY }, EYE_R = { x: FRAME.eyeX, y: FRAME.eyeY };
@@ -21,7 +21,8 @@ export class Game {
   start(level) {
     this.run = null; this.waits.length = 0; this.auto = this.held = this.rewind = this.pulling = this.pieces = this.loose = this.fallBody = this.sim = this.recording = this.recorded = this.bits = null; this.speed = 1; this.easing = false; this.gone = ''; this.used = 0; this.hurry = false;
     this.level = level; this.fails = 0; this.peeked = null;
-    this.stage.setNails(level.nails); this.nails = level.nails; this.#fresh();
+    this.stage.setNails(level.nails); this.nails = level.nails; this.#fresh(); this.look = this.held2 = null;
+    if (level.safe) return this.#safe();
     this.resetPicture(); this.enter('wind', true);
     this.ui.askPull(null); this.ui.level(level); this.ui.word(this.word, level.par);
   }
@@ -38,7 +39,7 @@ export class Game {
     this.stage.halo.visible = this.stage.ringGlow.visible = mode === 'wind';
     this.ui.mode(mode);
   }
-  refit(snap = true) { this.enter(this.mode, snap); }
+  refit(snap = true) { this.enter(this.mode, snap); if (this.level?.safe && this.sim && !this.fallBody) this.#safeFrame(snap); }
   resetPicture() {
     const p = this.stage.picture; p.position.set(0, 0, 0.02); p.quaternion.identity(); p.userData.crack.value = 0; this.stage.shards.visible = false;
     for (const n of this.stage.nails.values()) { n.mesh.visible = true; n.mesh.position.set(n.x, n.y, 0); n.mesh.rotation.set(0, 0, 0); n.mesh.scale.setScalar(1); this.stage.nailUniform.value[n.slot].z = 1; }
@@ -249,10 +250,40 @@ export class Game {
   async replay() { if (this.mode !== 'won' || this.rewind || !this.recorded) return; await this.#play(this.recorded, 0.28); this.enterWonView(); }
   enterWonView() { this.stage.frame(BOX.fall, { top: 90, bottom: Math.min(290, this.stage.h * 0.38) }); }
 
+  // ---------- Safe Hands: pull what you can, keep it up ----------
+  async #safe() {
+    const l = this.level, run = (this.run = Symbol()), st = this.stage; this.resetPicture(); this.end = { ...EYE_R };
+    this.sim = new Hanging(this.word, this.nails); for (let i = 0; i < 150; i++) this.sim.step(1 / 60); this.sim.pulledTaut = true; st.pegs.position.z = -1.4;
+    this.enter('hang', true); this.ui.askPull(null); this.ui.level(l); this.#safeFrame(true); st.picture.position.set(this.sim.x, this.sim.y, 0.02); st.picture.rotation.set(0, 0, this.sim.th); let left = this.word, out = ''; this.ui.tokens(left, 0, l.take);
+    for (;;) {
+      const free = this.nails.filter((n) => !out.includes(n.id)), id = await new Promise((r) => { this.pullNail = r; this.ui.askPull(free, true); }); this.pullNail = null; if (this.run !== run) return;
+      this.#lookAway(); this.ui.askPull(null); this.ui.say(''); this.recording = []; out += id;
+      await this.#pull(id, out); const was = left; left = pull(was, id); const fell = left === ''; this.ui.pulled(was, id);
+      if (this.pieces && !fell) this.#releaseAgain(was, id); else this.#release(left, fell);
+      if (fell) { await this.wait(2.3); this.recorded = this.recording; this.recording = null; this.mode = 'won'; this.enterWonView(); this.ui.safeEnd(false, was, id); return; }
+      this.audio.taut(); this.ui.safePulled(was, id, out.length, l.take); await this.wait(out.length === l.take ? 1.9 : 1.15);
+      this.recording = null; if (out.length === l.take) { this.ui.safeEnd(true, was, id); return; } this.ui.tokens(left, out.length, l.take);
+    }
+  }
+  /** Keep every nail and the whole picture in view, however it hangs. */
+  #safeFrame(snap = false) {
+    const q = this.sim, c = Math.abs(Math.cos(q.th)), s = Math.abs(Math.sin(q.th)), w = 4 * c + 3.3 * s, h = 3.3 * c + 4 * s, xs = this.nails.map((n) => n.x);
+    this.stage.frame({ x0: Math.min(q.x - w, Math.min(...xs) - 1), x1: Math.max(q.x + w, Math.max(...xs) + 1), y0: q.y - h - 0.3, y1: Math.max(...this.nails.map((n) => n.y)) + 1 }, this.mode === 'won' ? { top: 90, bottom: Math.min(280, this.stage.h * 0.36) } : this.ui.pads('hang'), snap);
+  }
+  /** The run is over with the picture still up: make room for the end panel. */
+  rest() { this.mode = 'won'; }
+  #releaseAgain(word, id) {
+    const next = pullAgain(word, id, this.sim, this.pieces, this.held2); this.nailsLeft = next.nails; this.since = 0; this.pieces = next.parts; this.held2 = next.held; this.sim = next.hang;
+  }
+  /** One look: the nail slides out and back, and the turns show what would be left. */
+  glance(id) { this.#lookAway(); this.look = { id, t: 0 }; this.audio.pop(); }
+  #lookAway() { if (this.look) { this.#ghost(this.look.id, 0); this.look = null; } }
+
   // ---------- the pull ----------
-  async #pull(gone) {
-    const ns = [...gone].map((id) => this.stage.nails.get(id)); this.enter('pull'); this.pulling = { ns, t: 0 }; await this.wait(0.25); this.pulling.t = 0; await this.wait(0.62);
-    this.audio.pop(); this.gone = gone; for (const n of ns) this.stage.nailUniform.value[n.slot].z = 0; await this.wait(0.10);
+  async #pull(gone, all = gone) {
+    for (const n of this.pulling?.ns ?? []) n.mesh.visible = false;
+    const ns = [...gone].map((id) => this.stage.nails.get(id)); if (!this.level.safe) this.enter('pull'); this.pulling = { ns, t: 0 }; await this.wait(0.25); this.pulling.t = 0; await this.wait(0.62);
+    this.audio.pop(); this.gone = all; for (const n of ns) this.stage.nailUniform.value[n.slot].z = 0; await this.wait(0.10);
   }
   _rel(left, fell) { this.#release(left, fell); }
   #release(left, fell) {
@@ -266,12 +297,13 @@ export class Game {
     const info = afterPull(this.word, this.gone, this.sim, c.path, c), sub = (i, j) => c.points.slice(i * 3, j * 3 + 3), parts = []; let at = 0;
     for (const [i, j] of info.joints) { parts.push(new Loose(sub(at, i), i - at + 1), sub(i, j)); at = j; }
     parts.push(new Loose(sub(at, c.count - 1), c.count - at)); this.pieces = parts; this.sim = info.hang;
+    { const list = survivors(this.word, this.gone); this.held2 = info.anchors.map((k) => { const t = c.path.contacts[k]; return { nail: this.nails.find((n) => n.x === t.x && n.y === t.y), letters: t.letters.map((l) => list.indexOf(l)).filter((l) => l >= 0) }; }); }
     const on = this.nailsLeft.filter((n) => left.toLowerCase().includes(n.id)), cx = on.reduce((a, n) => a + n.x, 0) / on.length;
-    this.watch = cx;
+    this.watch = this.level.safe ? 0 : cx;
   }
   /** Step the loose stretches and join everything up again as one string. */
   #string(dt) {
-    this.stage.frame({ x0: this.watch - 4.6, x1: this.watch + 4.6, y0: Math.min(-6.2, this.sim.y - 5), y1: this.nails.length > 2 ? 8.3 : BOX.hang.y1 }, this.mode === 'won' ? { top: 90, bottom: Math.min(280, this.stage.h * 0.36) } : this.ui.pads('hang'));
+    if (this.level.safe) this.#safeFrame(); else this.stage.frame({ x0: this.watch - 4.6, x1: this.watch + 4.6, y0: Math.min(-6.2, this.sim.y - 5), y1: this.nails.length > 2 ? 8.3 : BOX.hang.y1 }, this.mode === 'won' ? { top: 90, bottom: Math.min(280, this.stage.h * 0.36) } : this.ui.pads('hang'));
     const { pieces, sim } = this, pic = this.stage.picture, S = this.#eye(-1), E = this.#eye(1), end = pieces.length - 1;
     const q = pic.quaternion, box = { p: V.set(0, 0, 0.3).applyQuaternion(q).add(pic.position).clone(), q, qi: q.clone().invert() };
     let n = 0; const out = [];
@@ -301,6 +333,7 @@ export class Game {
     const s = this.stage; this.since = (this.since ?? 0) + dt;
     if (this.easing) { this.speed += (1 - this.speed) * Math.min(1, (dt / this.speed) * this.easing); if (this.speed > 0.97) { this.speed = 1; this.easing = false; } }
     if (this.pulling) this.#nailMotion(dt);
+    if (this.look) { const q = this.look; q.t += dt; if (q.t > 2.6) this.#lookAway(); else this.#ghost(q.id, 0.62 * smooth(Math.min(q.t * 3, (2.6 - q.t) * 3))); }
     if (this.mode === 'won' && this.fallBody?.rest && this.loose?.still) return;
     const pic = s.picture;
     if (this.fallBody) {

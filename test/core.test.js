@@ -114,3 +114,15 @@ test('while dragging anywhere: same word, and the string moves without jumps', (
   console.log('length jumps', jumps, 'of', frames);
   assert.ok(jumps / frames < 0.002);
 });
+
+test('Safe Hands: every run is fair, solvable and never quietly lost', async () => {
+  const { makeRun, study, balanced, RUN_LENGTH } = await import('../src/game/safe.js');
+  for (let seed = 1; seed <= 300; seed++) {
+    const run = makeRun(seed, seed % 5 === 0); assert.equal(run.length, RUN_LENGTH); assert.deepEqual(run.map((l) => l.word), makeRun(seed, seed % 5 === 0).map((l) => l.word));
+    run.forEach((l, i) => {
+      const { most, right, odds } = study(l.word, l.ids); assert.equal(reduce(l.word), l.word); assert.equal(most, l.take); assert.ok(odds < 0.7); if (i > 1) assert.ok(odds <= 0.5);
+      if (l.ids.length > 2) assert.ok(balanced(l.word, l.ids));
+      for (const g of subsets(l.ids)) if (g.length < most && !falls(l.word, g)) assert.ok(right.some((r) => [...g].every((c) => r.includes(c))), l.word + ' -' + g);
+    });
+  }
+});

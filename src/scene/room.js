@@ -68,7 +68,7 @@ export function windowLight(size = 512, base = '#3a3229') {
 export function buildRoom(tex, { brass, detail, nailUniform, wide, theme }) {
   const g = new THREE.Group();
   const frame = { value: new THREE.Vector4(0, 0, 0, 0) };           // x, y, angle, gap from the wall
-  const W = 60, top = 16, wh = top - (FLOOR_Y + SKIRT_H);
+  const W = 130, top = 16, wh = top - (FLOOR_Y + SKIRT_H);
   const wg = new THREE.PlaneGeometry(W, wh);
   wg.translate(0, top - wh / 2, 0);
   const TW = 4.3, TH = TW * 1.5, uv = wg.attributes.uv;
