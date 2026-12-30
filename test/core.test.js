@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { reduce, pull, falls, crossings, wordOfPath, inverse } from '../src/core/word.js';
+import { SOLUTIONS, satisfies, idsOf, testsFor, subsets, shouldFall, parseRule } from '../src/core/rules.js';
+import { taut, samplePath } from '../src/core/taut.js';
+
+let seed = 7;
+const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+const randomWord = (ids, len) => Array.from({ length: len }, () => {
+  const c = ids[Math.floor(rnd() * ids.length)]; return rnd() < 0.5 ? c : c.toUpperCase();
+}).join('');
+
+test('cancelling', () => {
+  assert.equal(reduce('aA'), ''); assert.equal(reduce('abBA'), ''); assert.equal(reduce('abAB'), 'abAB');
+  assert.equal(pull('abAB', 'a'), ''); assert.equal(pull('abAB', 'b'), ''); assert.equal(pull('ab', 'a'), 'b');
+  assert.ok(falls('')); assert.ok(!falls('abAB'));
+});
+
+test('reduce: idempotent, order-independent, inverse cancels', () => {
+  for (let i = 0; i < 20000; i++) {
+    const w = randomWord('abcd', Math.floor(rnd() * 16)), r = reduce(w);
+    assert.equal(reduce(r), r);
+    let s = w, m;                                   // cancel in a random order instead
+    while ((m = [...s].map((c, k) => k).filter((k) => k + 1 < s.length && s[k + 1] === inverse(s[k]))).length) {
+      const k = m[Math.floor(rnd() * m.length)]; s = s.slice(0, k) + s.slice(k + 2);
+    }
+    assert.equal(s, r);
+    assert.equal(reduce(w + [...w].reverse().map(inverse).join('')), '');
+    const g = subsets('abcd')[Math.floor(rnd() * 16)];
+    assert.equal(pull(w, g), pull(r, g));           // cancelling first never changes the verdict
+  }
+});
+
+test('every published winding obeys its rule on every subset', () => {
+  assert.equal(Object.keys(SOLUTIONS).length, 25);
+  for (const [rule, w] of Object.entries(SOLUTIONS)) {
+    assert.equal(reduce(w), w); assert.ok(satisfies(w, rule, idsOf(rule)), rule);
+  }
+});
+
+test('the shown pulls decide every other pull', () => {
+  for (const rule of Object.keys(SOLUTIONS)) {
+    const ids = idsOf(rule), shown = testsFor(rule, ids);
+    for (const s of subsets(ids)) {
+      const has = (a, b) => [...b].every((c) => a.includes(c));
+      const forced = shouldFall(rule, s) ? shown.some((t) => t.fall && has(s, t.gone))
+        : s === '' || shown.some((t) => !t.fall && has(t.gone, s));
+      assert.ok(forced, `${rule} ${s}`);
+    }
+  }
+  assert.deepEqual(testsFor('a|b', 'ab').map((t) => t.gone + t.fall), ['atrue', 'btrue']);
+});
+
+test('ray crossings', () => {
+  const n = [{ id: 'a', x: 0, y: 0 }];
+  assert.equal(crossings({ x: -1, y: 1 }, { x: 1, y: 1 }, n), 'a');
+  assert.equal(crossings({ x: 1, y: 1 }, { x: -1, y: 1 }, n), 'A');
+  assert.equal(crossings({ x: -1, y: -1 }, { x: 1, y: -1 }, n), '');
+  assert.equal(wordOfPath([{ x: -1, y: 1 }, { x: 0, y: 1 }, { x: 1, y: 1 }], n), 'a');
+  assert.equal(wordOfPath([{ x: -1, y: 1 }, { x: 0, y: 1 }, { x: -1, y: 1 }], n).length % 2, 0);
+  // a circle, clockwise, any number of steps
+  for (const k of [5, 16, 97]) {
+    const c = Array.from({ length: k + 1 }, (_, i) => ({ x: -Math.cos((i / k) * 6.283185307), y: Math.sin((i / k) * 6.283185307) }));
+    assert.equal(reduce(wordOfPath(c, n)), 'a');
+  }
+});
+
+const LAYOUTS = [
+  [{ id: 'a', x: 0.1, y: 3 }],
+  [{ id: 'a', x: -1.9, y: 3 }, { id: 'b', x: 1.9, y: 3 }],
+  [{ id: 'a', x: -2.2, y: 2.6 }, { id: 'b', x: 0, y: 3.8 }, { id: 'c', x: 2.2, y: 2.6 }],
+  [{ id: 'a', x: -2.7, y: 2.6 }, { id: 'b', x: -0.9, y: 3.8 }, { id: 'c', x: 0.9, y: 2.6 }, { id: 'd', x: 2.7, y: 3.8 }],
+];
+const S = { x: -2.6, y: 0 }, E = { x: 2.6, y: 0 };
+
+test('the drawn taut string always has the same word as the algebra', () => {
+  let worst = 0;
+  for (const nails of LAYOUTS) {
+    const ids = nails.map((n) => n.id).join('');
+    const words = Object.values(SOLUTIONS).filter((w) => [...w.toLowerCase()].every((c) => ids.includes(c)));
+    for (let i = 0; i < 4000; i++) words.push(randomWord(ids, Math.floor(rnd() * 13)));
+    for (const w of words) {
+      const r = reduce(w), p = taut(r, S, E, nails, { r0: 0.26, gap: 0.17 }), pts = samplePath(p, 0.05);
+      assert.equal(reduce(wordOfPath(pts, nails)), r, `${ids} ${w}`);
+      for (const q of pts) assert.ok(Number.isFinite(q.x + q.y));
+      for (const q of pts) for (const n of nails) worst = Math.max(worst, 0.26 - Math.hypot(q.x - n.x, q.y - n.y));
+      let len = 0; for (let k = 1; k < pts.length; k++) len += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
+      assert.ok(Math.abs(len - p.length) < 0.02 * p.length + 0.02, `${w} length ${len} ${p.length}`);
+    }
+  }
+  console.log('deepest cut into a nail', worst.toFixed(4));
+  assert.ok(worst < 0.03);
+});
+
+test('while dragging anywhere: same word, and the string moves without jumps', () => {
+  let jumps = 0, frames = 0;
+  for (const nails of LAYOUTS) {
+    const ids = nails.map((n) => n.id).join('');
+    for (let run = 0; run < 60; run++) {
+      let w = '', pos = { ...S }, vx = 0, vy = 0, last = null;
+      for (let k = 0; k < 500; k++) {
+        vx = vx * 0.9 + (rnd() - 0.5) * 0.12 - pos.x * 0.003; vy = vy * 0.9 + (rnd() - 0.5) * 0.12 - (pos.y - 2.6) * 0.003;
+        const q = { x: pos.x + vx, y: pos.y + vy };
+        // the game keeps the finger off the nail itself
+        if (nails.some((n) => Math.hypot(q.x - n.x, q.y - n.y) < 0.75)) { vx *= -1; vy *= -1; continue; }
+        w = reduce(w + crossings(pos, q, nails)); pos = q;
+        const p = taut(w, S, pos, nails, { r0: 0.26, gap: 0.17 });
+        assert.equal(reduce(wordOfPath(samplePath(p, 0.05), nails)), w, `${ids} ${w} ${JSON.stringify(pos)}`);
+        if (last !== null) { frames++; if (Math.abs(p.length - last) > 0.25 + Math.hypot(vx, vy)) jumps++; }
+        last = p.length;
+      }
+    }
+  }
+  console.log('length jumps', jumps, 'of', frames);
+  assert.ok(jumps / frames < 0.002);
+});
