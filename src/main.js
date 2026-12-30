@@ -84,18 +84,18 @@ async function boot() {
 /** Frame loop with a quality governor: drop resolution first, never the rules. */
 function loop(stage) {
   let last = performance.now(), slow = 0, warm = 0, before = 0, sum = 0, n = 0, off = false; const times = (window.__frames = []);
-  const set = (k) => { stage.scale = k; if (k < 0.75) stage.post.dof = false; stage.resize(); game.refit(false); slow = sum = n = 0; warm = 20; };
+  const set = (k) => { stage.scale = k; if (k < 0.75) stage.post.dof = false; stage.resize(); game.refit(false); slow = sum = n = 0; warm = 12; };
   const frame = (now) => {
     requestAnimationFrame(frame); const ms = now - last;
     if (game.mode === 'wind' && !game.held && !game.auto && now - lastTouch > 20000 && ms < 30) return;   // rest the battery when nobody is playing
     last = now; if (document.hidden) return;
     game.update(ms / 1000); stage.render(); times.push(ms); if (times.length > 600) times.shift();
-    if (off || ++warm < 40 || ms > 250) return;
+    if (off || ++warm < 20 || ms > 1500) return;
     sum += ms; n++; slow = ms > 21 ? slow + 1 : Math.max(0, slow - 0.5);
-    if (before && n === 45) { // a phone in power-saving mode is capped, not slow: give the sharpness back
+    if (before && n === 20) { // a phone in power-saving mode is capped, not slow: give the sharpness back
       const avg = sum / n; if (avg > 21 && avg > before.avg * 0.93) { set(before.scale); off = true; return; } before = 0;
     }
-    if (!before && slow > 30 && stage.scale > 0.5) { const b = { avg: sum / n, scale: stage.scale }; set(Math.max(0.5, stage.scale * 0.8)); before = b; }
+    if (!before && slow > (ms > 60 ? 8 : 30) && stage.scale > 0.5) { const b = { avg: sum / n, scale: stage.scale }; set(Math.max(0.5, stage.scale * 0.8)); before = b; }
   };
   requestAnimationFrame(frame);
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); location.reload(); });
