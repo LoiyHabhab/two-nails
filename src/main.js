@@ -146,6 +146,9 @@ const ui = {
     this.placePulls();
   },
   placePulls() {
+    if (game.level.safe) { // tap areas may touch but never overlap, so a tap always means the nail under it
+      const at = game.nails.map((n) => game.stage.toScreen(n.x, n.y, 1.45)); let gap = 76; for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++) gap = Math.min(gap, Math.hypot(at[i].x - at[j].x, at[i].y - at[j].y)); $('pulls').style.setProperty('--d', `${Math.max(30, gap).toFixed(0)}px`);
+    }
     this.pull.forEach((n, i) => { const q = game.stage.toScreen(n.x, n.y, 1.45), b = $('pulls').children[i]; if (b) { b.style.left = q.x + 'px'; b.style.top = q.y + 'px'; b.style.setProperty('--dx', `${Math.min(0, innerWidth - 66 - q.x) + Math.max(0, 66 - q.x)}px`); }
       if (safe?.first && game.level.word === 'abA' && n.id === 'a' && !body.classList.contains('looking')) { const h = $('hand'); h.style.translate = `${q.x + 4}px ${q.y + 8}px`; h.classList.toggle('on', !game.trace && this.picked !== 'b'); h.classList.add('tap'); }   // the first picture shows what to tap
       if (this.pull.length === 1 && !game.level.safe) { const h = $('hand'); h.style.translate = `${q.x + 4}px ${q.y + 8}px`; h.classList.add('on', 'tap'); } });
