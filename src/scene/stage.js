@@ -57,7 +57,11 @@ export class Stage {
     const wasReady = this.tex.painting, file = this.wanted ?? THEMES[id].painting, p = await loadPainting(file, this.aniso); this.hung = file; this.tex.painting = p; wasReady.dispose();
     const crack = this.picture.userData.crack.value, pos = this.picture.position.clone(), q = this.picture.quaternion.clone(), points = this.lastRope;
     for (const o of [this.room, this.picture, this.rope.group, this.cap, this.pegs]) this.scene.remove(o);
-    const list = [...this.nails.values()].map(({ id: n, x, y }) => ({ id: n, x, y })); this.#dress(id); this.setNails(list);
+    this.#dress(id);
+    for (const n of this.nails.values()) { // new nails for the new room, each exactly where the old one was: in the wall, on its way out, or gone
+      const mesh = buildNail(n.id, this.brass, this.theme.nail), rose = buildRose(this.brass); mesh.position.copy(n.mesh.position); mesh.quaternion.copy(n.mesh.quaternion); mesh.scale.copy(n.mesh.scale); mesh.visible = n.mesh.visible; rose.position.copy(n.rose.position);
+      this.scene.remove(n.mesh, n.rose); this.scene.add(mesh, rose); n.mesh = mesh; n.rose = rose;
+    }
     this.picture.position.copy(pos); this.picture.quaternion.copy(q); this.picture.userData.crack.value = crack; if (points) this.rope.set(points[0], points[1]);
   }
   #dress(id) {

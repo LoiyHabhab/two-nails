@@ -48,11 +48,11 @@ const ui = {
     const was = shownWord; shownWord = w; this.buttons(); if (was !== w) this.tipWord();
   },
   /** Messages and the hint card sit above the turns, however many lines those take. */
-  lift() { root.style.setProperty('--lift', `${Math.round(innerHeight - $('trail').getBoundingClientRect().top + 8)}px`); },
+  lift() { const r = $('trail').getBoundingClientRect(); if (r.height) root.style.setProperty('--lift', `${Math.round(innerHeight - r.top + 8)}px`); else root.style.removeProperty('--lift'); },
   buttons() { this.lift(); const e = !shownWord; $('undo').disabled = $('clear').disabled = e; },
   // ----- the hint card: the idea, a check of what is wound, the next move -----
   tip(on, fresh = false) {
-    const l = game.level, p = PLANS[l.rule]; this.tipOn = on; $('tip').hidden = !on; body.classList.toggle('tip', on); if (!on) return;
+    const l = game.level, p = PLANS[l.rule]; if (on && (!p || l.safe || l.lesson || game.mode !== 'wind')) return; this.tipOn = on; $('tip').hidden = !on; body.classList.toggle('tip', on); if (!on) return;
     $('hint').classList.remove('nudge'); this.hint(null); $('tip').classList.remove('min'); $('tipTitle').textContent = fresh ? 'A new idea' : 'The idea'; $('tipText').className = ''; $('tipText').innerHTML = p.why; this.steps(); this.fix = 0; $('tipCheck').textContent = 'Check my string';
   },
   steps() { const l = game.level, n = stepsDone(shownWord, l); $('tipSteps').innerHTML = (PLANS[l.rule].steps ?? []).map(([t], i) => `<li class="${i < n ? 'done' : i === n ? 'now' : ''}">${t}</li>`).join(''); },
@@ -172,7 +172,7 @@ const ui = {
     for (let k; (k = live.findIndex((q, i) => live[i + 1]?.c === inverse(q.c))) >= 0;) { live[k].el?.classList.add('gone'); live[k + 1].el?.classList.add('gone'); live.splice(k, 2); await game.wait(0.26); if (pk !== this.pk) return; }
     for (const q of live) q.el?.classList.add('caught');
   },
-  say(t, cls = '') { const s = $('say'); s.textContent = t; s.className = cls; },
+  say(t, cls = '') { this.lift(); const s = $('say'); s.textContent = t; s.className = cls; },
   grabbed() { if (this.tipOn) { if (PLANS[game.level.rule].steps) $('tip').classList.add('min'); else this.tip(false); } if (this.coach === 'peek') { this.coach = 'wind'; this.guide(true); $('hand').classList.remove('on', 'tap'); this.say('Follow the dots: one turn back round blue.'); return; } if ($('say').className || /Drag|Take|Try|Both|Over|Go|That|Tap|Every|Without/.test($('say').textContent)) this.say(''); },
   mode(m) { body.classList.toggle('busy', m !== 'wind' && !game?.level?.demo); },
   testing(i) { if (i <= 0) this.clearMarks(); for (const b of $('tests').querySelectorAll('[data-t]')) b.classList.toggle('now', +b.dataset.t === i); if (i < 0 && game.fails >= 2) $('hint').classList.add('nudge'); },
@@ -230,11 +230,13 @@ function play(level) {
 /** Safe Hands: five pictures in a row, and which of them were saved first time. */
 let safe = null, choices = null;
 // ----- the daily run -----
-const today = () => window.__day ?? dayNumber(), read = (k) => { try { return JSON.parse(store.get(k)); } catch { return null; } };
+const today = () => window.__day ?? dayNumber(), parse = (k) => { try { return JSON.parse(store.get(k)); } catch { return null; } };
+/** Saved data, with anything that makes no sense left out. */
+const read = (k) => { const d = parse(k); if (!d || typeof d !== 'object') return null; if (k === 'daily') { const r = Array.isArray(d.results) ? d.results : [], stop = r.findIndex((q) => q !== 'ok' && q !== 'bad'); d.results = (stop < 0 ? r : r.slice(0, stop)).slice(0, RUN_LENGTH); } return d; };
 const saveDaily = () => store.set('daily', JSON.stringify({ n: safe.day, results: safe.results, looked: safe.looked }));
 const finished = (d, n) => d?.n === n && d.results?.length === RUN_LENGTH;
 function startDaily() {
-  const n = today(), d = read('daily'), mine = d?.n === n && Array.isArray(d.results) ? d : { results: [], looked: false }; if (finished(d, n)) return showDaily();
+  const n = today(), d = read('daily'), mine = d?.n === n ? d : { results: [], looked: false }; if (finished(d, n)) return showDaily();
   closePanels(); leaveSafe(); safe = { day: n, first: !store.get('safe.best') && !read('streak'), lead: 0, run: dailyRun(n), at: mine.results.length, results: mine.results, looked: mine.looked, tried: false }; showSafe();
 }
 /** The day's result, over whatever is on the wall. */
@@ -277,12 +279,16 @@ function menu() {
 }
 /** Rooms: every design is the same game, so switching never loses your place. */
 function rooms(stage) {
-  const el = $('scenes'), btn = $('scene'); let busy = false;
+  const el = $('scenes'), btn = $('scene'); let busy = false, want = null;
   const mark = () => [...el.children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === stage.themeId));
   el.innerHTML = Object.entries(THEMES).map(([id, t]) => `<button data-id="${id}"><i style="background:linear-gradient(135deg,${t.ui.bg} 50%,${t.rope[2] ?? t.rope[1]} 50%)"></i>${t.name}</button>`).join('');
-  const go = async (id, auto) => { if (busy || id === stage.themeId) return; busy = true; try { await stage.setTheme(id); paintUi(id); if (!auto) store.set('design', id); mark(); game.refit(false); } finally { busy = false; } };
+  /** One change at a time; of any that arrive meanwhile, only the last matters. */
+  const go = async (id, auto) => {
+    if (!auto) store.set('design', id); want = id; if (busy) return; busy = true;
+    try { while (want !== stage.themeId) { const next = want; await stage.setTheme(next); paintUi(next); mark(); game.refit(false); } } finally { busy = false; }
+  };
   btn.onclick = () => togglePanel('scenes', 'scene'); el.onclick = (e) => { const b = e.target.closest('button'); if (b) go(b.dataset.id); };
-  canvas.addEventListener('pointerdown', () => closePanels()); addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePanels(); if (ui.picked) { ui.unpick(); ui.say(''); } } }); mark(); window.__go = go;
+  canvas.addEventListener('pointerdown', () => closePanels()); addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePanels(); if (ui.tipOn) ui.tip(false); if (ui.picked) { ui.unpick(); ui.say(''); } } }); mark(); window.__go = go;
 }
 
 /** Frame loop with a quality governor: drop resolution first, never the rules. */
@@ -304,6 +310,7 @@ function loop(stage) {
   requestAnimationFrame(frame);
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); location.reload(); });
 }
+for (const t of ['pointerdown', 'click', 'keydown']) document.addEventListener(t, () => { lastTouch = performance.now(); }, true);   // any touch wakes the picture
 let lastTouch = performance.now(), dragged = false, closer = null;
 
 function input(stage) {
@@ -340,6 +347,8 @@ function input(stage) {
   const up = (e) => { if (e.pointerId !== id) return; id = null; canvas.classList.remove('held'); if (tap && e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 9 && e.timeStamp - tap.t < 500) { game.held = null; game.peek(tap.nail); return; } game.drop(); };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   for (const t of ['touchstart', 'touchmove', 'gesturestart', 'wheel', 'contextmenu', 'dblclick']) document.addEventListener(t, (e) => { if (e.cancelable && !e.target.closest?.('button,#menu')) e.preventDefault(); }, { passive: false });
+  const follow = () => { if (location.hash === '#daily') startDaily(); else if (location.hash === '#safe') startSafe(); };
+  addEventListener('hashchange', follow); document.addEventListener('visibilitychange', () => { if (!document.hidden && body.classList.contains('home')) showHome(); });   // the day may have changed
   addEventListener('resize', () => { stage.resize(); game.refit(); ui.lift(); });
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('button')) return; audio.wake(); lastTouch = performance.now(); const k = e.key.toLowerCase();
