@@ -3,7 +3,7 @@ import { reduce, pull, falls, crossings, wordOfPath, inverse, nailOf } from '../
 import { taut } from '../core/taut.js';
 import { cord, WRAP } from '../scene/ropepath.js';
 import { FRAME, FLOOR_Y } from '../scene/stage.js';
-import { Hanging, Falling, Loose, afterPull, resample, G } from './sim.js';
+import { Hanging, Falling, Loose, layer, afterPull, resample, G } from './sim.js';
 import { NAMES, nextStep } from './levels.js';
 
 const EYE_L = { x: -FRAME.eyeX, y: FRAME.eyeY }, EYE_R = { x: FRAME.eyeX, y: FRAME.eyeY };
@@ -223,6 +223,7 @@ export class Game {
     const ns = [...gone].map((id) => this.stage.nails.get(id)); this.enter('pull'); this.pulling = { ns, t: 0 }; await this.wait(0.25); this.pulling.t = 0; await this.wait(0.62);
     this.audio.pop(); this.gone = gone; for (const n of ns) this.stage.nailUniform.value[n.slot].z = 0; await this.wait(0.10);
   }
+  _rel(left, fell) { this.#release(left, fell); }
   #release(left, fell) {
     const c = this.last; this.nailsLeft = this.nails.filter((n) => !this.gone.includes(n.id)); this.since = 0; this.cracked = false; this.pieces = null;
     if (fell) {
@@ -244,12 +245,13 @@ export class Game {
     const q = pic.quaternion, box = { p: V.set(0, 0, 0.3).applyQuaternion(q).add(pic.position).clone(), q, qi: q.clone().invert() };
     let n = 0; const out = [];
     pieces.forEach((p, i) => {
-      if (!(p instanceof Loose)) { out.push(p); n += p.length; return; }
+      if (!(p instanceof Loose)) return;
       const m = (p.m - 1) * 3, side = i === 0 ? 0 : i === end ? 1 : -1;
-      if (sim.grips && sim.span && side >= 0) p.seg = Math.max(sim.span[side], side ? sim.right : sim.left) / (p.m - 1); // a loaded strand is exactly as long as it is far
-      if (!p.still || Math.hypot(sim.vx, sim.vy) + Math.abs(sim.w) > 0.02) { p.still = false; p.step(dt, { S: i ? [p.p[0], p.p[1], p.p[2]] : S, E: i === end ? E : [p.p[m], p.p[m + 1], p.p[m + 2]], nails: this.nailsLeft, box }); }
-      const a = p.smooth(); out.push(a); n += a.length;
+      if (sim.grips && sim.span && side >= 0) p.seg = Math.max(sim.span[side], (side ? sim.right : sim.left) + sim.extra[side] * Math.exp(-6 * this.since)) / (p.m - 1); // a loaded strand is exactly as long as it is far
+      if (!p.still || Math.hypot(sim.vx, sim.vy) + Math.abs(sim.w) > 0.02) { p.still = false; p.step(dt, { S: i ? [p.p[0], p.p[1], p.p[2]] : S, E: i === end ? E : [p.p[m], p.p[m + 1], p.p[m + 2]], nails: this.nailsLeft, box, side, ...(side >= 0 && sim.meet ? { meet: sim.meet[side], slack: Math.max(0, (side ? sim.right : sim.left) - sim.span[side]) } : {}) }); }
     });
+    if (pieces.some((p) => p instanceof Loose && !p.still)) layer(pieces);
+    for (const p of pieces) { const a = p instanceof Loose ? p.smooth() : p; out.push(a); n += a.length; }
     const all = new Float32Array(n); let o = 0; for (const a of out) { all.set(a, o); o += a.length; }
     this.#draw({ points: all, count: n / 3 }, 0.36);
   }
@@ -277,8 +279,9 @@ export class Game {
     } else if (this.sim) { if (!this.sim.pulledTaut && s.pegs.position.z < -0.75) this.sim.pulledTaut = true; if (!this.sim.idle && (this.sim.pulledTaut || this.gone)) this.sim.step(dt); pic.position.set(this.sim.x, this.sim.y, 0.02); pic.rotation.set(0, 0, this.sim.th); }
         if (this.fallBody) {
       if (this.loose && !this.loose.still) {
-        this.loose.step(dt, { S: this.#eye(-1), E: this.#eye(1), nails: this.nailsLeft, box: { p: this.fallBody.p, q: this.fallBody.q, qi: this.fallBody.q.clone().invert() } });
-        if (this.loose.t > 0.42 && !this.loose.free && this.loose.caught(this.nailsLeft)) this.loose.free = true;
+        this.loose.step(dt, { S: this.#eye(-1), E: this.#eye(1), nails: this.nailsLeft, drag: this.fallBody.t > 0.45 && this.cracked ? 4 : 1.4, grip: 0.004, box: { p: this.fallBody.p, q: this.fallBody.q, qi: this.fallBody.q.clone().invert() } });
+        if (!this.loose.lifting && (this.loose.t > 0.4 || this.loose.stretch > 1.015) && this.loose.caught(this.nailsLeft)) this.loose.lifting = true;
+        layer([this.loose]);
         this.#draw({ points: this.loose.smooth(), count: this.loose.m }, 0.36);
       }
     } else if (this.pieces) this.#string(dt);

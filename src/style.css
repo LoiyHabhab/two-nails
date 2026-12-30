@@ -61,7 +61,7 @@ body.won footer{opacity:0;transform:translateY(20px);pointer-events:none}
 #load i{width:190px;height:3px;border-radius:9px;background:#ffffff1f;overflow:hidden}#load b{display:block;height:100%;width:0;background:var(--gold);transition:width .3s}
 #load.done{opacity:0;pointer-events:none}
 @media(max-width:620px){nav span{display:none}nav{gap:10px}button{min-width:52px}#say{bottom:calc(env(safe-area-inset-bottom) + 134px);font-size:15px}#tests li{padding-block:5px}}
-@media(max-height:560px){#rule{font-size:22px;max-width:none}header{padding-top:10px}#tests{margin-top:6px}footer{padding-top:20px;display:flex;justify-content:space-between;align-items:center}#trail{margin:0}nav span{display:none}#say{bottom:74px}}
+@media(max-height:560px){#rule{font-size:22px;max-width:none}header{padding-top:10px}#tests{margin-top:6px}footer{padding-top:20px;display:flex;justify-content:space-between;align-items:center}#trail{margin:0;flex:0 1 auto;flex-wrap:nowrap;max-width:calc(100% - 352px)}#word{gap:3px}#word li,#word.long li{width:24px;height:24px}#word li svg,#word.long li svg{width:15px;height:15px}nav{flex:none}nav span{display:none}#say{bottom:74px}}
 @media(prefers-reduced-motion:reduce){*,*::before{animation-duration:.01s!important;transition-duration:.01s!important}#arrows .run{animation:none;stroke-dashoffset:0}#pulls i{animation:none}}
 
 #tests.many{gap:6px;margin-top:9px}#tests.many li{padding:4px 11px 4px 6px;gap:5px;font-size:13.5px}#tests.many .dot{width:15px;height:15px}#tests.many .mark{width:14px;height:14px}

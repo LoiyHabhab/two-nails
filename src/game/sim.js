@@ -38,31 +38,44 @@ const rolled = (c, heading, grip, side) => c.rIn * near(side * c.s * (heading + 
  */
 export class Hanging {
   constructor(word, nails, from = {}) {
-    Object.assign(this, { word, nails, x: 0, y: 0, th: 0, vx: 0, vy: 0, w: 0, run: 0, tl: 0, tr: 0 }, from);
+    Object.assign(this, { word, nails, x: 0, y: 0, th: 0, vx: 0, vy: 0, w: 0, run: 3, tl: 0, tr: 0 }, from);
     if (this.left === undefined) { const [S, E] = this.eyes(), p = taut(word, S, E, nails, WRAP), [l, r] = reach(p); this.left = l + 0.06; this.right = r + 0.06; }
   }
   eyes() { return [eye(-1, this.x, this.y, this.th), eye(1, this.x, this.y, this.th)]; }
+  /**
+   * Cord does not stretch and does not spring back. When a strand comes tight it simply takes away
+   * the speed that would lengthen it (an impulse, solved together with the other strand).
+   */
   step(dt) {
-    const n = 16, h = dt / n;
+    if (!(dt > 0)) return;
+    const n = Math.max(1, Math.ceil(dt * 720 - 1e-6)), h = dt / n, I = 6.7;
     for (let i = 0; i < n; i++) {
-      const [S, E] = this.eyes(), p = taut(this.word, S, E, this.nails, WRAP);
-      let fx = -0.7 * this.vx, fy = -G - 0.7 * this.vy, tq = -5 * this.w;
-      const pull = (ring, len, limit, ux, uy) => {
-        const over = len - limit; if (over <= 0) return 0;
-        const rx = ring.x - this.x, ry = ring.y - this.y, rate = -((this.vx - this.w * ry) * ux + (this.vy + this.w * rx) * uy);
-        const T = Math.max(0, 2600 * over + 30 * rate); fx += T * ux; fy += T * uy; tq += T * (rx * uy - ry * ux); return T;
-      };
-      const a = p.headings[0], b = p.headings.at(-1), [l0, r0, turn, first, last] = reach(p), g = this.grips;
-      // as the picture swings the string rolls on or off the nail, and that length counts
-      const needL = g ? l0 + rolled(p.contacts[first], p.headings[first], g[0], 1) : l0, needR = g ? r0 + rolled(p.contacts[last], p.headings[last + 1], g[1], -1) : r0; this.span = [needL, needR];
-      const tl = this.tl = pull(S, needL, this.left, Math.cos(a), Math.sin(a));
-      const tr = this.tr = pull(E, needR, this.right, -Math.cos(b), -Math.sin(b));
+      const [S, E] = this.eyes(), p = taut(this.word, S, E, this.nails, WRAP), [l0, r0, turn, first, last] = reach(p);
+      if (!p.contacts.length) return;                                    // cannot happen while it hangs; never worth a crash
+      let needL = l0, needR = r0;
+      if (this.grips) { // string rolls on or off the nail as the picture swings, and that length counts
+        const c = p.contacts[first], d = p.contacts[last], turnsOf = (v, was, r, room) => (was === undefined ? v - Math.PI * 2 * r * Math.max(0, Math.ceil((v - room) / (Math.PI * 2 * r))) : v + Math.PI * 2 * r * Math.round((was - v) / (Math.PI * 2 * r)));
+        this.rollL = turnsOf(rolled(c, p.headings[first], this.grips[0], 1), this.rollL, c.rIn, this.left - l0 + 0.5); this.rollR = turnsOf(rolled(d, p.headings[last + 1], this.grips[1], -1), this.rollR, d.rIn, this.right - r0 + 0.5);
+        needL += this.rollL; needR += this.rollR;
+      }
+      this.span = [needL, needR]; const e = p.runs.at(-1); // where each strand leaves the straight
+      this.meet = [[p.runs[0].b.x, p.runs[0].b.y, runLength(p.runs[0])], [e.a.x, e.a.y, runLength(e)]];
+      this.vy -= G * h; const air = Math.exp(-0.9 * h); this.vx *= air; this.vy *= air; this.w *= Math.exp(-1.6 * h);
+      const a = p.headings[0], b = p.headings.at(-1);
+      const strands = [[S, needL - this.left, Math.cos(a), Math.sin(a)], [E, needR - this.right, -Math.cos(b), -Math.sin(b)]].map(([ring, over, ux, uy]) => {
+        const rx = ring.x - this.x, ry = ring.y - this.y, arm = rx * uy - ry * ux; return { over, ux, uy, arm, k: 1 + (arm * arm) / I, sum: 0 };
+      });
+      for (let it = 0; it < 8; it++) for (const q of strands) {
+        if (q.over < -0.02) continue;
+        const closing = this.vx * q.ux + this.vy * q.uy + this.w * q.arm, want = q.over > 0 ? Math.min(3, q.over * 12) : q.over / h;
+        const add = Math.max(-q.sum, (want - closing) / q.k); q.sum += add; this.vx += add * q.ux; this.vy += add * q.uy; this.w += (add * q.arm) / I;
+      }
+      const tl = (this.tl = strands[0].sum / h), tr = (this.tr = strands[1].sum / h);
       if (this.run > 0) {
         const grip = Math.exp(MU * turn), hold = 12 * (grip - 1), hi = Math.max(tl, tr), lo = Math.min(tl, tr);
-        const d = Math.min(this.run, Math.max(0, hi - lo * grip - hold) * 0.12 * h, 14 * h);
+        const d = Math.min(this.run, Math.max(0, hi - lo * grip - hold) * 0.12 * h, 9 * h);
         if (d > 0) { this.run -= d; if (tl > tr) { this.left += d; this.right -= d; } else { this.right += d; this.left -= d; } }
       }
-      this.vx += fx * h; this.vy += fy * h; this.w += (tq / 6.7) * h;
       // the back of the frame rubs on the wall, which is what really stops a swinging picture
       const v = Math.hypot(this.vx, this.vy), kv = v > 0 ? Math.max(0, 1 - (7 * h) / v) : 0, kw = this.w ? Math.max(0, 1 - (2.2 * h) / Math.abs(this.w)) : 0;
       this.vx *= kv; this.vy *= kv; this.w *= kw;
@@ -84,12 +97,16 @@ export function afterPull(word, gone, sim, path, cord) {
       const joint = (k) => { const i = cord.contact.indexOf(k), j = cord.contact.lastIndexOf(k), nip = Math.min(3, Math.floor((j - i) / 3)); return [i + nip, j - nip]; };
       const at = (n, i) => Math.atan2(cord.points[i * 3 + 1] - n.y, cord.points[i * 3] - n.x), f = path.contacts[first]; joints = anchors.map(joint);
       pose.grips = [at(f, joints[0][0]), at(c, joints.at(-1)[1])];
-      pose.left += rolled(f, path.headings[first], pose.grips[0], 1); pose.right += rolled(c, path.headings[last + 1], pose.grips[1], -1);
+      // each side has exactly the string that is drawn there, no more and no less
+      const run = (i, j) => { let L = 0; const q = cord.points; for (let k = i + 1; k <= j; k++) L += Math.hypot(q[k * 3] - q[k * 3 - 3], q[k * 3 + 1] - q[k * 3 - 2], q[k * 3 + 2] - q[k * 3 - 1]); return L; };
+      pose.left = run(0, joints[0][0]) + 0.02; pose.right = run(joints.at(-1)[1], cord.count - 1) + 0.02;
     }
   }
+  const whole = [pose.left, pose.right];
   if (anchors.length) { // a hopeless tangle snags before it can let the picture down to the floor
     const most = Math.max(...nails.map((n) => n.y)) - FLOOR_Y - 11; const low = Math.min(pose.left, pose.right); if (low + pose.run > most) { pose.run = Math.max(0, most - low); if (low > most) { if (pose.left < pose.right) pose.left = most; else pose.right = most; } }
   }
+  pose.extra = [whole[0] - pose.left, whole[1] - pose.right].map((v) => v || 0);           // string the tangle swallows, eased in by the drawing
   return { left, nails, anchors, joints, hang: left ? new Hanging(left, nails, pose) : null };
 }
 
@@ -146,25 +163,33 @@ export class Falling {
   }
 }
 
-/** The loose string, for looks. */
+/**
+ * Loose string. Speeds are kept as speeds, so slow motion and uneven frames change nothing.
+ * Every push that only keeps things apart (nails, floor, tight bends) moves the string without
+ * throwing it, and cloth-like losses inside the cord mean it can only ever calm down.
+ */
 export class Loose {
   constructor(points, count) {
     let len = 0; for (let i = 3; i < count * 3; i += 3) len += Math.hypot(points[i] - points[i - 3], points[i + 1] - points[i - 2], points[i + 2] - points[i - 1]);
-    const m = Math.max(10, Math.min(400, Math.round(len / 0.125))); this.m = m; this.p = resample(points, count, m); this.o = this.p.slice();
-    let L = 0; for (let i = 3; i < m * 3; i += 3) L += Math.hypot(this.p[i] - this.p[i - 3], this.p[i + 1] - this.p[i - 2], this.p[i + 2] - this.p[i - 1]);
-    this.seg = this.seg0 = L / (m - 1); this.t = 0; this.free = false; this.still = false; this.calm = 0;
+    const m = Math.max(10, Math.min(400, Math.round(len / 0.125))); this.m = m;
+    this.p = resample(points, count, m); this.v = new Float32Array(m * 3); this.q = new Float32Array(m * 3); this.n = new Float32Array(m * 3); this.f = new Float32Array(m);
+    this.seg = this.seg0 = len / (m - 1); this.t = 0; this.calm = 0; this.still = false; this.lifting = false; this.top = 0;
   }
-  step(dt, { S, E, nails, box = null, gravity = G }) {
-    const { m, p, o, seg } = this, n = 14, h = dt / n, rc = SHANK + ROPE_R, last = (m - 1) * 3;
-    const S0 = [p[0], p[1], p[2]], E0 = [p[last], p[last + 1], p[last + 2]], keep = Math.exp(-(this.t > 0.9 ? 3.2 : 1.1) * h), bend = seg * 5 * 0.8, was = this.t > 0.8 ? p.slice() : null;
+  /** opts: ends S and E, nails still in the wall, box = the picture, drag per second, grip on nails. */
+  step(dt, { S, E, nails, box = null, drag = 3.4, grip = 0.06, meet = null, slack = 0, side = 0 }) {
+    if (!(dt > 0)) return;
+    const { m, p, v, q, seg } = this, n = Math.max(1, Math.ceil(dt * 600 - 1e-6)), h = dt / n, last = (m - 1) * 3, rc = SHANK + ROPE_R;
+    const S0 = [p[0], p[1], p[2]], E0 = [p[last], p[last + 1], p[last + 2]], keep = Math.exp(-drag * h), bend = seg * 5 * 0.8, blend = 1 - Math.exp(-90 * h), nor = this.n, rub = this.f;
+    for (let c = 0; c < 3; c++) { v[c] = (S[c] - S0[c]) / dt; v[last + c] = (E[c] - E0[c]) / dt; }
+    let fast = 0;
     for (let s = 1; s <= n; s++) {
-      this.t += h;
-      for (let i = 3; i < last; i += 3) {
-        const vx = (p[i] - o[i]) * keep, vy = (p[i + 1] - o[i + 1]) * keep, vz = (p[i + 2] - o[i + 2]) * keep;
-        o[i] = p[i]; o[i + 1] = p[i + 1]; o[i + 2] = p[i + 2];
-        p[i] += vx; p[i + 1] += vy - gravity * h * h; p[i + 2] += vz;
-      }
+      this.t += h; q.set(p); rub.fill(0);
+      for (let i = 3; i < last; i += 3) { v[i] *= keep; v[i + 1] = (v[i + 1] - G * h) * keep; v[i + 2] *= keep; p[i] += v[i] * h; p[i + 1] += v[i + 1] * h; p[i + 2] += v[i + 2] * h; }
       for (let c = 0; c < 3; c++) { p[c] = S0[c] + ((S[c] - S0[c]) * s) / n; p[last + c] = E0[c] + ((E[c] - E0[c]) * s) / n; }
+      // a push that must not become speed: move the point and where it came from together
+      const push = (i, x, y, z) => { p[i] += x; p[i + 1] += y; p[i + 2] += z; q[i] += x; q[i + 1] += y; q[i + 2] += z; };
+      const out = (i, x, y, z) => { p[i] += x; p[i + 1] += y; p[i + 2] += z; };          // contact: its speed along the surface normal is dropped below
+      const touch = (i, x, y, z, mu) => { nor[i] = x; nor[i + 1] = y; nor[i + 2] = z; rub[i / 3] = mu; };
       for (let it = 0; it < 4; it++) {
         for (let k = 0; k < m - 1; k++) {
           const i = (it & 1 ? m - 2 - k : k) * 3, j = i + 3, dx = p[j] - p[i], dy = p[j + 1] - p[i + 1], dz = p[j + 2] - p[i + 2], d = Math.hypot(dx, dy, dz) || 1e-6;
@@ -173,29 +198,42 @@ export class Loose {
         }
         for (let i = 0; i + 15 <= last; i += 3) { // cord has body: it will not fold flat
           const j = i + 15, dx = p[j] - p[i], dy = p[j + 1] - p[i + 1], dz = p[j + 2] - p[i + 2], d = Math.hypot(dx, dy, dz) || 1e-6; if (d >= bend) continue;
-          const f = ((bend - d) / d) * 0.12, a = i ? 1 : 0, b = j < last ? 1 : 0; p[i] -= dx * f * a; p[i + 1] -= dy * f * a; p[i + 2] -= dz * f * a; p[j] += dx * f * b; p[j + 1] += dy * f * b; p[j + 2] += dz * f * b;
+          const f = Math.min((bend - d) * 0.04, 0.002) / d; if (i) out(i, -dx * f, -dy * f, -dz * f); if (j < last) out(j, dx * f, dy * f, dz * f);
         }
-        for (let i = 3; i < last; i += 3) {
-          if (!this.free) for (const q of nails) {
-            const dx = p[i] - q.x, dy = p[i + 1] - q.y, d = dx * dx + dy * dy;
-            if (d < rc * rc && p[i + 2] < HEAD_Z) { const l = Math.sqrt(d) || 1e-4; p[i] = q.x + (dx / l) * rc; p[i + 1] = q.y + (dy / l) * rc; }
-          }
+        for (let i = 3; i < last; i += 3) for (const o of nails) {
+          const dx = p[i] - o.x, dy = p[i + 1] - o.y, d = Math.hypot(dx, dy) || 1e-4; if (d >= rc || p[i + 2] >= HEAD_Z) continue;
+          out(i, (dx / d) * (rc - d), (dy / d) * (rc - d), 0); touch(i, dx / d, dy / d, 0, grip);
         }
+      }
+      // Cord does not stretch: nothing on it can be further from an end than the cord between them.
+      const within = (i, x, y, z, far) => { const dx = p[i] - x, dy = p[i + 1] - y, dz = z === null ? 0 : p[i + 2] - z, d = Math.hypot(dx, dy, dz); if (d <= far) return; const f = (d - far) / d; p[i] -= dx * f; p[i + 1] -= dy * f; p[i + 2] -= dz * f; };
+      for (let k = 1; k < m - 1; k++) {
+        const i = k * 3; within(i, p[0], p[1], p[2], k * seg); within(i, p[last], p[last + 1], p[last + 2], (m - 1 - k) * seg);
+        if (meet && slack < 0.25) { const along = (side ? m - 1 - k : k) * seg; if (along < meet[2] + slack) within(i, meet[0], meet[1], null, meet[2] + slack * 3 - along + 0.01); }
       }
       for (let i = 3; i < last; i += 3) {
-        if (p[i + 1] < FLOOR_Y + ROPE_R) { p[i + 1] = FLOOR_Y + ROPE_R; o[i] += (p[i] - o[i]) * 0.3; o[i + 2] += (p[i + 2] - o[i + 2]) * 0.3; o[i + 1] = p[i + 1]; }
-        const wz = (p[i + 1] < FLOOR_Y + SKIRT_H ? SKIRT_D : 0) + ROPE_R + 0.02; if (p[i + 2] < wz) p[i + 2] = wz;
-        if (box) { // keep it in front of the picture
+        const low = FLOOR_Y + ROPE_R - p[i + 1]; if (low > 0) { out(i, 0, low, 0); touch(i, 0, 1, 0, 0.12); }
+        const back = (p[i + 1] < FLOOR_Y + SKIRT_H ? SKIRT_D : 0) + ROPE_R + 0.02 - p[i + 2]; if (back > 0) { out(i, 0, 0, back); if (!rub[i / 3]) touch(i, 0, 0, 1, 0.02); }
+        if (box && i > 9 && i < last - 9) { // it lies on the front of the picture
           V.set(p[i], p[i + 1], p[i + 2]).sub(box.p).applyQuaternion(box.qi);
-          if (Math.abs(V.x) < FRAME.w / 2 + 0.1 && Math.abs(V.y) < FRAME.h / 2 + 0.05 && V.z > -0.3 && V.z < 0.45) { V.z += (0.45 - V.z) * 0.5; V.applyQuaternion(box.q).add(box.p); p[i] = V.x; p[i + 1] = V.y; p[i + 2] = V.z; o[i] += (p[i] - o[i]) * 0.1; }
+          if (Math.abs(V.x) < FRAME.w / 2 + 0.1 && Math.abs(V.y) < FRAME.h / 2 + 0.05 && V.z > -0.3 && V.z < 0.45) { const lift = Math.min(0.45 - V.z, 0.05); V.set(0, 0, 1).applyQuaternion(box.q); out(i, V.x * lift, V.y * lift, V.z * lift); touch(i, V.x, V.y, V.z, 0.05); }
+        }
+        if (this.lifting) for (const o of nails) { // a last snag rides up and over the nail head
+          const d = Math.hypot(p[i] - o.x, p[i + 1] - o.y); if (d < 0.85 && p[i + 2] < HEAD_Z + 0.2) push(i, 0, 0, 14 * h);
         }
       }
+      fast = 0;
+      for (let i = 3; i < last; i += 3) {
+        let x = (p[i] - q[i]) / h, y = (p[i + 1] - q[i + 1]) / h, z = (p[i + 2] - q[i + 2]) / h; const mu = rub[i / 3];
+        if (mu) { const into = x * nor[i] + y * nor[i + 1] + z * nor[i + 2]; x -= into * nor[i]; y -= into * nor[i + 1]; z -= into * nor[i + 2]; const k = 1 - mu; x *= k; y *= k; z *= k; }
+        if (y > 20) y = 20 + (y - 20) * 0.2; const sp = Math.hypot(x, y, z), cap = sp > 75 ? 75 / sp : 1; v[i] = x * cap; v[i + 1] = y * cap; v[i + 2] = z * cap; if (sp > fast) fast = sp;
+      }
+      // fibres rubbing on fibres: neighbours drag each other along, which kills whip and jitter
+      for (let dir = 0; dir < 2; dir++) for (let k = 1; k < m - 1; k++) { const i = (dir ? m - 1 - k : k) * 3; for (let c = 0; c < 3; c++) v[i + c] += ((v[i + c - 3] + v[i + c + 3]) / 2 - v[i + c]) * blend; }
     }
-    if (was) this.#settle(was, dt);
-  }
-  #settle(was, dt) {
-    let far = 0; for (let i = 0; i < was.length; i++) far = Math.max(far, Math.abs(this.p[i] - was[i]));
-    this.calm = far < 0.25 * dt ? this.calm + dt : 0; if (this.calm > 0.3 || this.t > 9) this.still = true;
+    let real = 0; for (let i = 3; i <= last; i += 3) real += Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2], p[i + 2] - p[i - 1]); this.stretch = real / (seg * (m - 1));
+    this.top = fast; const ends = Math.hypot(v[0], v[1], v[2]) + Math.hypot(v[last], v[last + 1], v[last + 2]);
+    this.calm = this.t > 0.6 && fast < 0.5 && ends < 0.05 ? this.calm + dt : 0; if (this.calm > 0.35 || this.t > 9) this.still = true;
   }
   /** Still caught on something? Only ever consulted to tidy up a fall already decided. */
   caught(nails) {
@@ -203,9 +241,22 @@ export class Loose {
     return false;
   }
   smooth() {
-    const { p, m } = this, out = (this.out ??= new Float32Array(m * 3)), t = (this.tmp ??= new Float32Array(m * 3)); t.set(p);
-    for (let k = 0; k < 2; k++) { out.set(t); for (let i = 3; i < (m - 1) * 3; i++) out[i] = t[i] * 0.5 + (t[i - 3] + t[i + 3]) * 0.25; t.set(out); }
+    const { p, m } = this, out = (this.out ??= new Float32Array(m * 3)), t = (this.tmp ??= new Float32Array(m * 3)); t.set(p); out.set(p);
+    for (let k = 0; k < 2; k++) { for (let i = 3; i < (m - 1) * 3; i++) out[i] = t[i] * 0.5 + (t[i - 3] + t[i + 3]) * 0.25; t.set(out); }
     return out;
+  }
+}
+
+/** Strands lie over one another instead of through: crossing cords are eased apart, away from the wall. */
+export function layer(parts) {
+  const P = [], need = ROPE_R * 1.9;
+  parts.forEach((a, part) => { const free = a instanceof Loose, arr = free ? a.p : a, n = arr.length / 3; for (let i = 0; i < n; i += 2) P.push({ arr, i: i * 3, x: arr[i * 3], y: arr[i * 3 + 1], free: free && i > 2 && i < n - 3, at: P.length, part }); });
+  const order = P.slice().sort((a, b) => a.x - b.x);
+  for (let a = 0; a < order.length; a++) for (let b = a + 1; b < order.length && order[b].x - order[a].x < need; b++) {
+    const A = order[a], B = order[b]; if (Math.abs(A.at - B.at) < 5 || !(A.free || B.free)) continue; const dy = A.y - B.y; if (dy > need || dy < -need) continue;
+    const d2 = (A.x - B.x) ** 2 + dy * dy; if (d2 >= need * need) continue; const za = A.arr[A.i + 2], zb = B.arr[B.i + 2], gap = Math.sqrt(need * need - d2) - Math.abs(za - zb); if (gap <= 0) continue;
+    const up = za > zb || (za === zb && A.at > B.at) ? A : B, dn = up === A ? B : A, g = Math.min(gap * 0.25, 0.012);
+    if (up.free) { up.arr[up.i + 2] += g; if (up.arr[up.i + 5] !== undefined) up.arr[up.i + 5] += g * 0.5; up.arr[up.i - 1] += g * 0.5; } else if (dn.free) dn.arr[dn.i + 2] = Math.max(ROPE_R + 0.02, dn.arr[dn.i + 2] - g);
   }
 }
 const V = new Vector3();
