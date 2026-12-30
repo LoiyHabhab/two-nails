@@ -1,5 +1,5 @@
 // Soft and sparse on purpose: cloth on wood while you play, one good crash, nothing musical.
-// Off until the player turns it on. Everything is synthesised; there are no recordings.
+// Everything is synthesised; there are no recordings.
 export class Audio {
   constructor(muted) { this.muted = muted; }
   wake() {

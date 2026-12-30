@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { reduce, pull, falls, crossings, inverse, nailOf } from '../core/word.js';
+import { reduce, pull, falls, crossings, wordOfPath, inverse, nailOf } from '../core/word.js';
 import { taut } from '../core/taut.js';
 import { cord, WRAP } from '../scene/ropepath.js';
 import { FRAME, FLOOR_Y } from '../scene/stage.js';
@@ -54,11 +54,24 @@ export class Game {
 
   /** Where the end should go next, as a path on the wall, for the pointing hand. */
   guidePath() {
+    const raw = this.#guideRaw(); if (!raw) return null;
+    // even points, then relax them into one flowing curve; never so far that it would mean another winding
+    const want = reduce(wordOfPath(raw, this.nails)), acc = [0]; for (let i = 1; i < raw.length; i++) acc.push(acc[i - 1] + Math.hypot(raw[i].x - raw[i - 1].x, raw[i].y - raw[i - 1].y));
+    const total = acc.at(-1), n = Math.max(8, Math.round(total / 0.12)), pts = [];
+    for (let i = 0, k = 0; i <= n; i++) { const d = (i / n) * total; while (k < raw.length - 2 && acc[k + 1] < d) k++; const t = (d - acc[k]) / Math.max(1e-6, acc[k + 1] - acc[k]); pts.push({ x: raw[k].x + (raw[k + 1].x - raw[k].x) * t, y: raw[k].y + (raw[k + 1].y - raw[k].y) * t }); }
+    let best = pts;
+    for (let pass = 0, cur = pts; pass < 60; pass++) {
+      cur = cur.map((q, i) => (i && i < n ? { x: (cur[i - 1].x + 2 * q.x + cur[i + 1].x) / 4, y: (cur[i - 1].y + 2 * q.y + cur[i + 1].y) / 4 } : q));
+      if (pass % 5 === 4) { if (reduce(wordOfPath(cur, this.nails)) !== want || cur.some((q) => this.nails.some((m) => Math.hypot(q.x - m.x, q.y - m.y) < 0.62 && q !== cur[0]))) break; best = cur; }
+    }
+    return best;
+  }
+  #guideRaw() {
     if (this.mode !== 'wind' || this.auto) return null; const step = nextStep(this.word, this.level), lane = Math.min(...this.nails.map((q) => q.y)) - 1.2;
     if (step.hook) return [{ ...this.end }, { x: EYE_R.x, y: Math.min(this.end.y, lane) }, { x: EYE_R.x, y: EYE_R.y + 0.05 }];
     let pts = this.#around(step.letter); const n = this.nails.find((q) => q.id === step.nail);
     if (this.end.y > n.y - 0.6 && Math.hypot(this.end.x - n.x, this.end.y - n.y) < 1.9) { const arc = pts.slice(-12); let k = 0, d = 1e9; arc.forEach((q, i) => { const e = Math.hypot(q.x - this.end.x, q.y - this.end.y); if (e < d) { d = e; k = i; } }); pts = [{ ...this.end }, ...arc.slice(k + 1)]; }
-    if (this.nails.length === 1) pts.push({ x: EYE_R.x, y: lane - 0.4 }, { x: EYE_R.x, y: EYE_R.y + 0.05 }); return pts;
+    if (this.nails.length === 1) { if (pts.length > 4) pts.splice(-3); pts.push({ x: EYE_R.x - 0.1, y: EYE_R.y + 0.5 }, { x: EYE_R.x, y: EYE_R.y + 0.05 }); } return pts;
   }
   #around(letter) {
     const n = this.nails.find((q) => q.id === nailOf(letter)), s = letter === n.id ? 1 : -1, lane = Math.min(...this.nails.map((q) => q.y)) - 1.2, r = 0.95, pts = [{ ...this.end }];
@@ -234,15 +247,14 @@ export class Game {
     const s = this.stage; this.since = (this.since ?? 0) + dt;
     if (this.easing) { this.speed += (1 - this.speed) * Math.min(1, (dt / this.speed) * this.easing); if (this.speed > 0.97) { this.speed = 1; this.easing = false; } }
     if (this.pulling) this.#nailMotion(dt);
-    if (this.mode === 'won' && this.fallBody?.rest) { this.#pose(); return; }
+    if (this.mode === 'won' && (!this.loose || this.loose.still)) return;
     const pic = s.picture;
     if (this.fallBody) {
       const b = this.fallBody; b.step(dt); pic.position.copy(b.p); pic.quaternion.copy(b.q); pic.position.add(V.set(0, 0, -0.3).applyQuaternion(b.q));
       if (this.cracked) pic.userData.crack.value = Math.min(1, pic.userData.crack.value + dt * 14);
       this.#shardsStep(dt);
     } else if (this.sim) { if (!this.sim.pulledTaut && s.pegs.position.z < -0.75) this.sim.pulledTaut = true; if (this.sim.pulledTaut || this.gone) this.sim.step(dt); pic.position.set(this.sim.x, this.sim.y, 0.02); pic.rotation.set(0, 0, this.sim.th); }
-    this.#pose();
-    if (this.loose) {
+        if (this.loose && !this.loose.still) {
       const S = this.#eye(-1), E = this.#eye(1);
       const box = this.fallBody ? { p: this.fallBody.p, q: this.fallBody.q, qi: this.fallBody.q.clone().invert() } : null;
       this.loose.step(dt, { S, E, nails: this.nailsLeft, box });
@@ -253,12 +265,11 @@ export class Game {
         if (k >= 1) { this.last = c; this.loose = null; p = null; this.#draw(c, 0.36); }
       }
       if (p) this.#draw({ points: p, count: M }, 0.36);
-    } else if (this.sim) this.#draw(this.#simCord(), 0.36);
+    } else if (this.sim && !this.fallBody) this.#draw(this.#simCord(), 0.36);
     if (this.recording) this.#record(dt);
   }
   #simCord() { const [S, E] = this.sim.eyes(); return cord(this.sim.word, S, E, this.sim.nails, { zE: 0.42, sag: Math.min(0.5, Math.sqrt(this.sim.slack) * 0.55), spare: this.sim.spare, sway: -this.sim.vx * 0.12 }); }
   #eye(s) { V.set(s * FRAME.eyeX, FRAME.eyeY, 0.36).applyQuaternion(this.stage.picture.quaternion).add(this.stage.picture.position); return [V.x, V.y, V.z]; }
-  #pose() {}
   #nailMotion(dt) {
     const p = this.pulling; p.t += dt; const t = p.t;
     for (const n of p.ns) {

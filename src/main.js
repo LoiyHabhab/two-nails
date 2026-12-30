@@ -101,7 +101,7 @@ const coarse = matchMedia('(pointer: coarse)').matches, mem = navigator.deviceMe
 const forced = document.documentElement.dataset.tier;
 const tier = forced || (coarse ? (mem <= 3 || cores <= 4 ? 'low' : 'mid') : cores <= 4 ? 'mid' : 'high');
 const manual = !!window.__manual;
-const audio = new Audio(store.get('sound') !== 'on');          // quiet unless asked for
+const audio = new Audio(store.get('sound') === 'off');
 const asked = store.get('design'), design = THEMES[asked] ? asked : 'sun'; paintUi(design);
 
 async function boot() {

@@ -10,6 +10,7 @@ export class Post {
     this.scene = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples });
     if (dof) { this.scene.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); this.blur = new THREE.WebGLRenderTarget(4, 4, o); }
     this.mips = Array.from({ length: 5 }, () => [new THREE.WebGLRenderTarget(4, 4, o), new THREE.WebGLRenderTarget(4, 4, o)]);
+    this.ldr = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.s = new THREE.Scene(); this.s.add(this.quad);
     const t = () => ({ value: null }), v2 = () => ({ value: new THREE.Vector2() });
@@ -23,6 +24,12 @@ export class Post {
         for(int i=-1;i<=2;i++)for(int j=-1;j<=2;j++){ vec3 s=texture2D(t,vUv+(vec2(i,j)-.5)*px).rgb; float l=max(s.r,max(s.g,s.b)); if(cut>0.) s*=smoothstep(cut,cut*2.6,l); float k=1./(1.+l*step(.0001,cut)); c+=min(s,vec3(20.))*k; w+=k; }
         gl_FragColor=vec4(c/w,1.); }`, { t: t(), px: v2(), cut: { value: 0 } });
     this.mUp = pass(`uniform sampler2D t; uniform sampler2D b; uniform vec2 px; uniform float k; void main(){ vec3 c=vec3(0.); for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++) c+=texture2D(b,vUv+vec2(i,j)*px).rgb*(i==0?2.:1.)*(j==0?2.:1.); gl_FragColor=vec4(texture2D(t,vUv).rgb+c/16.*k,1.); }`, { t: t(), b: t(), px: v2(), k: { value: 1 } });
+    // Edge smoothing after tone mapping (FXAA): bright wall against dark rope is where multisampling gives up.
+    this.mAa = pass(`uniform sampler2D t; uniform vec2 px; float L(vec3 c){ return dot(c,vec3(.299,.587,.114)); }
+      void main(){ vec3 m=texture2D(t,vUv).rgb; float a=L(texture2D(t,vUv+vec2(-1.,-1.)*px).rgb), b=L(texture2D(t,vUv+vec2(1.,-1.)*px).rgb), c=L(texture2D(t,vUv+vec2(-1.,1.)*px).rgb), d=L(texture2D(t,vUv+px).rgb), l=L(m);
+        float lo=min(l,min(min(a,b),min(c,d))), hi=max(l,max(max(a,b),max(c,d))); if(hi-lo<max(.045,hi*.11)){ gl_FragColor=vec4(m,1.); return; }
+        vec2 g=vec2(-((a+b)-(c+d)),(a+c)-(b+d)); g=clamp(g/(min(abs(g.x),abs(g.y))+max((a+b+c+d)*.03,.0078)),-8.,8.)*px;
+        vec3 A=.5*(texture2D(t,vUv-g/6.).rgb+texture2D(t,vUv+g/6.).rgb), B=A*.5+.25*(texture2D(t,vUv-g*.5).rgb+texture2D(t,vUv+g*.5).rgb); float k=L(B); gl_FragColor=vec4(k<lo||k>hi?A:B,1.); }`, { t: t(), px: v2() });
     this.mOut = pass(`uniform sampler2D t; uniform sampler2D b; uniform vec2 res; uniform float time,bloom,expo,sharp,fade,grain;
       // ACES fit by Stephen Hill
       vec3 aces(vec3 c){ c=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*c; vec3 a=c*(c+.0245786)-.000090537, d=c*(.983729*c+.4329510)+.238081; return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*(a/d),0.,1.); }
@@ -37,9 +44,10 @@ export class Post {
         c=mix(c,c*c*(3.-2.*c),.22); c=mix(vec3(l),c,1.06); c+=mix(vec3(.004,.010,.014),vec3(.014,.006,-.008),smoothstep(.1,.7,l));
         c+=(h(gl_FragCoord.xy+fract(time)*61.)-.5)*grain*(1.-l*.6);
         gl_FragColor=vec4(c*fade,1.); }`,
-      { t: t(), b: t(), res: v2(), time: { value: 0 }, bloom: { value: 0.09 }, expo: { value: 1 }, sharp: { value: 0.22 }, fade: { value: 1 }, grain: { value: 0.022 } });
+      { t: t(), b: t(), res: v2(), time: { value: 0 }, bloom: { value: 0.09 }, expo: { value: 1 }, sharp: { value: 0.1 }, fade: { value: 1 }, grain: { value: 0.022 } });
   }
   setSize(w, h) {
+    this.ldr.setSize(w, h);
     this.scene.setSize(w, h); this.blur?.setSize(w, h);
     let a = Math.max(2, w >> 1), b = Math.max(2, h >> 1);
     for (const [x, y] of this.mips) { x.setSize(a, b); y.setSize(a, b); a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); }
@@ -58,6 +66,7 @@ export class Post {
     this.mips.forEach(([x], i) => { d.t.value = prev; d.px.value.set(1 / pw, 1 / ph); d.cut.value = i ? 0 : 1.3; this.#draw(this.mDown, x); prev = x.texture; pw = x.width; ph = x.height; });
     let up = this.mips[4][0]; const m = this.mUp.uniforms;
     for (let i = 3; i >= 0; i--) { const [x, y] = this.mips[i]; m.t.value = x.texture; m.b.value = up.texture; m.px.value.set(1 / up.width, 1 / up.height); this.#draw(this.mUp, y); up = y; }
-    const o = this.mOut.uniforms; o.t.value = src; o.b.value = up.texture; o.res.value.set(this.w, this.h); o.time.value = time; this.#draw(this.mOut, null);
+    const o = this.mOut.uniforms; o.t.value = src; o.b.value = up.texture; o.res.value.set(this.w, this.h); o.time.value = time; this.#draw(this.mOut, this.ldr);
+    const e = this.mAa.uniforms; e.t.value = this.ldr.texture; e.px.value.set(1 / this.w, 1 / this.h); this.#draw(this.mAa, null);
   }
 }

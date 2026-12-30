@@ -11,7 +11,7 @@ import { Post } from './post.js';
 export const TIERS = {
   low: { dpr: 1.25, samples: 2, shadow: 1024, blockers: 5, taps: 7, detail: 0.6, hairs: 0, dust: 40, dof: false, rope: 320, sides: 12 },
   mid: { dpr: 1.75, samples: 4, shadow: 1536, blockers: 6, taps: 9, detail: 0.8, hairs: 700, dust: 90, dof: false, rope: 420, sides: 15 },
-  high: { dpr: 2, samples: 4, shadow: 2048, blockers: 10, taps: 16, detail: 1, hairs: 1700, dust: 170, dof: true, rope: 560, sides: 20 },
+  high: { dpr: 2, samples: 4, shadow: 2048, blockers: 10, taps: 16, detail: 1, hairs: 1700, dust: 170, dof: false, rope: 560, sides: 20 },
 };
 
 export class Stage {

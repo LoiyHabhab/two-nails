@@ -107,11 +107,11 @@ export class Loose {
   constructor(points, count, m = 150) {
     this.m = m; this.p = resample(points, count, m); this.o = this.p.slice();
     let L = 0; for (let i = 3; i < m * 3; i += 3) L += Math.hypot(this.p[i] - this.p[i - 3], this.p[i + 1] - this.p[i - 2], this.p[i + 2] - this.p[i - 1]);
-    this.seg = L / (m - 1); this.t = 0; this.free = false;
+    this.seg = L / (m - 1); this.t = 0; this.free = false; this.still = false; this.calm = 0;
   }
   step(dt, { S, E, nails, box = null, gravity = G }) {
     const { m, p, o, seg } = this, n = 14, h = dt / n, rc = SHANK + ROPE_R, last = (m - 1) * 3;
-    const S0 = [p[0], p[1], p[2]], E0 = [p[last], p[last + 1], p[last + 2]], keep = Math.exp(-1.1 * h);
+    const S0 = [p[0], p[1], p[2]], E0 = [p[last], p[last + 1], p[last + 2]], keep = Math.exp(-(this.t > 0.9 ? 3.2 : 1.1) * h), bend = seg * 5 * 0.8, was = box && this.t > 0.8 ? p.slice() : null;
     for (let s = 1; s <= n; s++) {
       this.t += h;
       for (let i = 3; i < last; i += 3) {
@@ -126,6 +126,10 @@ export class Loose {
           const wi = i ? 1 : 0, wj = j < last ? 1 : 0, f = (d - seg) / d / Math.max(1, wi + wj);
           p[i] += dx * f * wi; p[i + 1] += dy * f * wi; p[i + 2] += dz * f * wi; p[j] -= dx * f * wj; p[j + 1] -= dy * f * wj; p[j + 2] -= dz * f * wj;
         }
+        for (let i = 0; i + 15 <= last; i += 3) { // cord has body: it will not fold flat
+          const j = i + 15, dx = p[j] - p[i], dy = p[j + 1] - p[i + 1], dz = p[j + 2] - p[i + 2], d = Math.hypot(dx, dy, dz) || 1e-6; if (d >= bend) continue;
+          const f = ((bend - d) / d) * 0.12, a = i ? 1 : 0, b = j < last ? 1 : 0; p[i] -= dx * f * a; p[i + 1] -= dy * f * a; p[i + 2] -= dz * f * a; p[j] += dx * f * b; p[j + 1] += dy * f * b; p[j + 2] += dz * f * b;
+        }
         for (let i = 3; i < last; i += 3) {
           if (!this.free) for (const q of nails) {
             const dx = p[i] - q.x, dy = p[i + 1] - q.y, d = dx * dx + dy * dy;
@@ -134,7 +138,7 @@ export class Loose {
         }
       }
       for (let i = 3; i < last; i += 3) {
-        if (p[i + 1] < FLOOR_Y + ROPE_R) { p[i + 1] = FLOOR_Y + ROPE_R; o[i] += (p[i] - o[i]) * 0.3; o[i + 2] += (p[i + 2] - o[i + 2]) * 0.3; }
+        if (p[i + 1] < FLOOR_Y + ROPE_R) { p[i + 1] = FLOOR_Y + ROPE_R; o[i] += (p[i] - o[i]) * 0.3; o[i + 2] += (p[i + 2] - o[i + 2]) * 0.3; o[i + 1] = p[i + 1]; }
         const wz = (p[i + 1] < FLOOR_Y + SKIRT_H ? SKIRT_D : 0) + ROPE_R + 0.02; if (p[i + 2] < wz) p[i + 2] = wz;
         if (box) { // keep it in front of the picture
           V.set(p[i], p[i + 1], p[i + 2]).sub(box.p).applyQuaternion(box.qi);
@@ -142,6 +146,11 @@ export class Loose {
         }
       }
     }
+    if (was) this.#settle(was, dt);
+  }
+  #settle(was, dt) {
+    let far = 0; for (let i = 0; i < was.length; i++) far = Math.max(far, Math.abs(this.p[i] - was[i]));
+    this.calm = far < 0.25 * dt ? this.calm + dt : 0; if (this.calm > 0.3 || this.t > 9) this.still = true;
   }
   /** Still caught on something? Only ever consulted to tidy up a fall already decided. */
   caught(nails) {

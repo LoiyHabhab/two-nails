@@ -15,7 +15,7 @@ uniform sampler2D uPath; uniform int uN; uniform float uLen;
 vec3 pathAt(float f){ f=clamp(f,0.,float(uN-1)); int i=int(f); vec3 a=texelFetch(uPath,ivec2(i,0),0).xyz, b=texelFetch(uPath,ivec2(min(i+1,uN-1),0),0).xyz; return mix(a,b,fract(f)); }
 void pathFrame(float f, out vec3 P, out vec3 T, out vec3 A, out vec3 B){
   P=pathAt(f); vec3 d=pathAt(f+1.)-pathAt(f-1.); T=normalize(d+vec3(1e-6,0,0));
-  vec3 z=vec3(0,0,1); vec3 c=cross(T,z); float l=length(c); if(l<.05) c=vec3(1,0,0); A=normalize(c); B=normalize(cross(A,T));
+  vec3 c=texelFetch(uPath,ivec2(clamp(int(f+.5),0,uN-1),1),0).xyz; A=normalize(c-T*dot(c,T)); B=cross(A,T);
 }
 `;
 const PLACE = /* glsl */`
@@ -29,8 +29,8 @@ vec3 ropePos=rP+rRad*rr;
 export class Rope {
   constructor({ samples = 512, sides = 18, radius = 0.112, hairs = 0, maxLen = 60, colors = ['#61401f', '#c39a61'] } = {}) {
     this.n = samples; this.radius = radius;
-    this.data = new Float32Array(samples * 4);
-    this.tex = new THREE.DataTexture(this.data, samples, 1, THREE.RGBAFormat, THREE.FloatType);
+    this.data = new Float32Array(samples * 8);
+    this.tex = new THREE.DataTexture(this.data, samples, 2, THREE.RGBAFormat, THREE.FloatType);
     this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter;
     const u = this.uniforms = {
       uPath: { value: this.tex }, uN: { value: samples }, uLen: { value: 1 }, uR: { value: radius },
@@ -146,6 +146,13 @@ export class Rope {
       while (k < count - 2 && acc[k + 1] < s) k++;
       const t = (s - acc[k]) / Math.max(1e-6, acc[k + 1] - acc[k]), a = k * 3, o = i * 4;
       for (let c = 0; c < 3; c++) data[o + c] = points[a + c] + (points[a + 3 + c] - points[a + c]) * t;
+    }
+    let ax = 0, ay = 0, az = 0;
+    for (let i = 0; i < n; i++) { // parallel transport
+      const a = Math.max(0, i - 1) * 4, b = Math.min(n - 1, i + 1) * 4; let tx = data[b] - data[a], ty = data[b + 1] - data[a + 1], tz = data[b + 2] - data[a + 2]; const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l;
+      if (!i) { ax = ty; ay = -tx; az = 0; if (Math.hypot(ax, ay) < 0.05) ax = 1; }
+      const d = ax * tx + ay * ty + az * tz; ax -= d * tx; ay -= d * ty; az -= d * tz; const m = Math.hypot(ax, ay, az) || 1; ax /= m; ay /= m; az /= m;
+      const o = (n + i) * 4; data[o] = ax; data[o + 1] = ay; data[o + 2] = az;
     }
     this.tex.needsUpdate = true;
     this.uniforms.uLen.value = L;
