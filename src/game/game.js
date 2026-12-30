@@ -23,7 +23,7 @@ export class Game {
     this.run = null; this.waits.length = 0; this.auto = this.held = this.rewind = this.pulling = this.pieces = this.loose = this.fallBody = this.sim = this.recording = this.recorded = this.bits = null; this.speed = 1; this.easing = false; this.gone = ''; this.used = 0; this.hurry = false;
     this.level = level; this.fails = 0; this.peeked = null;
     this.stage.setNails(level.nails); this.nails = level.nails; this.#fresh(); this.look = this.held2 = null;
-    this.stage.shade(!level.lesson && !level.demo); this.trace = null;
+    this.stage.shade(!level.lesson && !level.demo); this.trace = null; this.stage.bead.visible = false;
     if (level.safe) return this.#safe();
     this.resetPicture(); this.enter('wind', true);
     this.ui.askPull(null); this.ui.level(level); this.ui.word(this.word, level.par);
@@ -139,7 +139,7 @@ export class Game {
   #draw(c, trim) {
     const { points: p, count: n } = c; this.last = c; let cut = n - 1, left = trim;
     while (cut > 2) { const a = cut * 3, l = Math.hypot(p[a] - p[a - 3], p[a + 1] - p[a - 2], p[a + 2] - p[a - 1]); if (l > left) break; left -= l; cut--; }
-    this.stage.rope.set(p, cut + 1); this.stage.lastRope = [p, cut + 1]; this.#cap(p, n, cut);
+    this.stage.rope.bend = this.fallBody ? 0.62 : 0.24; this.stage.rope.set(p, cut + 1); this.stage.setTie(p, cut + 1); this.stage.lastRope = [p, cut + 1]; this.#cap(p, n, cut);
   }
   #cap(p, n, cut) {
     const e = (n - 1) * 3, a = Math.max(0, cut - 1) * 3, cap = this.stage.cap;
@@ -291,9 +291,14 @@ export class Game {
     this.trace = { s: 0, L, marks: marks.sort((a, b) => a.s - b.s), v: L / Math.min(8, Math.max(2.6, L / 6.5)) };
   }
   #tracing(dt) {
-    const q = this.trace; if (!q) return; q.s += dt * q.v; this.stage.rope.uniforms.uGlow.value = q.s; while (q.marks.length && q.marks[0].s <= q.s) { this.audio.tick(); this.ui.traced(q.marks.shift().l); } if (q.s > q.L + 3) this.unfollow();
+    const q = this.trace; if (!q) return; q.s += dt * q.v; this.stage.rope.uniforms.uGlow.value = q.s;
+    { // the bead sits on the string at the same distance along it
+      const { points: p, count: n } = this.last, b = this.stage.bead; let left = q.s, i = 1; for (; i < n; i++) { const l = Math.hypot(p[i * 3] - p[i * 3 - 3], p[i * 3 + 1] - p[i * 3 - 2], p[i * 3 + 2] - p[i * 3 - 1]); if (l >= left) break; left -= l; }
+      b.visible = i < n; if (i < n) { const l = Math.hypot(p[i * 3] - p[i * 3 - 3], p[i * 3 + 1] - p[i * 3 - 2], p[i * 3 + 2] - p[i * 3 - 1]) || 1, f = left / l; b.position.set(p[i * 3 - 3] + (p[i * 3] - p[i * 3 - 3]) * f, p[i * 3 - 2] + (p[i * 3 + 1] - p[i * 3 - 2]) * f, p[i * 3 - 1] + (p[i * 3 + 2] - p[i * 3 - 1]) * f + 0.12); }
+    }
+    while (q.marks.length && q.marks[0].s <= q.s) { this.audio.tick(); this.ui.traced(q.marks.shift().l); } if (q.s > q.L + 3) this.unfollow();
   }
-  unfollow() { if (this.trace) { this.trace = null; this.ui.traced(null); } this.stage.rope.uniforms.uGlow.value = -99; }
+  unfollow() { if (this.trace) { this.trace = null; this.ui.traced(null); } this.stage.rope.uniforms.uGlow.value = -99; this.stage.bead.visible = false; }
   /** One look: the nail slides out and back, and the turns show what would be left. */
   glance(id) { this.#lookAway(); this.look = { id, t: 0 }; this.audio.pop(); }
   #lookAway() { if (this.look) { this.#ghost(this.look.id, 0); this.look = null; } }

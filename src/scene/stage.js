@@ -9,9 +9,9 @@ import { Rope } from './rope.js';
 import { Post } from './post.js';
 
 export const TIERS = {
-  low: { dpr: 1.25, samples: 2, shadow: 1024, blockers: 5, taps: 7, detail: 0.6, hairs: 0, dust: 40, dof: false, rope: 320, sides: 12 },
-  mid: { dpr: 1.75, samples: 4, shadow: 1536, blockers: 6, taps: 9, detail: 0.8, hairs: 700, dust: 90, dof: false, rope: 420, sides: 15 },
-  high: { dpr: 2, samples: 4, shadow: 2048, blockers: 10, taps: 16, detail: 1, hairs: 1700, dust: 170, dof: false, rope: 560, sides: 20 },
+  low: { dpr: 1.25, samples: 2, shadow: 1024, blockers: 5, taps: 7, detail: 0.6, hairs: 0, dust: 40, dof: false, rope: 440, sides: 15 },
+  mid: { dpr: 1.75, samples: 4, shadow: 1536, blockers: 6, taps: 9, detail: 0.8, hairs: 1500, dust: 90, dof: false, rope: 640, sides: 21 },
+  high: { dpr: 2, samples: 4, shadow: 2048, blockers: 10, taps: 16, detail: 1, hairs: 3000, dust: 170, dof: false, rope: 860, sides: 27 },
 };
 
 export class Stage {
@@ -56,13 +56,13 @@ export class Stage {
   async setTheme(id) {
     const wasReady = this.tex.painting, file = this.wanted ?? THEMES[id].painting, p = await loadPainting(file, this.aniso); this.hung = file; this.tex.painting = p; wasReady.dispose();
     const crack = this.picture.userData.crack.value, pos = this.picture.position.clone(), q = this.picture.quaternion.clone(), points = this.lastRope;
-    for (const o of [this.room, this.picture, this.rope.group, this.cap, this.pegs]) this.scene.remove(o);
+    for (const o of [this.room, this.picture, this.rope.group, this.tie, this.cap, this.pegs]) this.scene.remove(o);
     this.#dress(id);
     for (const n of this.nails.values()) { // new nails for the new room, each exactly where the old one was: in the wall, on its way out, or gone
       const mesh = buildNail(n.id, this.brass, this.theme.nail), rose = buildRose(this.brass); mesh.position.copy(n.mesh.position); mesh.quaternion.copy(n.mesh.quaternion); mesh.scale.copy(n.mesh.scale); mesh.visible = n.mesh.visible; rose.position.copy(n.rose.position);
       this.scene.remove(n.mesh, n.rose); this.scene.add(mesh, rose); n.mesh = mesh; n.rose = rose;
     }
-    this.picture.position.copy(pos); this.picture.quaternion.copy(q); this.picture.userData.crack.value = crack; if (points) this.rope.set(points[0], points[1]);
+    this.picture.position.copy(pos); this.picture.quaternion.copy(q); this.picture.userData.crack.value = crack; if (points) { this.rope.set(points[0], points[1]); this.setTie(points[0], points[1]); }
   }
   #dress(id) {
     const t = this.theme = THEMES[id], { q, scene } = this; this.themeId = id;
@@ -71,9 +71,22 @@ export class Stage {
     this.fill.intensity = t.fill; this.low.intensity = t.low; if (this.post) this.post.mOut.uniforms.expo.value = t.expo;
     this.room = buildRoom(this.tex, { brass, detail: q.detail, nailUniform: this.nailUniform, wide: this.tier !== 'low', theme: t }); scene.add(this.room);
     this.picture = buildPicture(this.tex, { detail: q.detail, brass, frame: t.frame }); this.picture.position.z = 0.02; scene.add(this.picture);
-    this.rope = new Rope({ samples: q.rope, sides: q.sides, hairs: t.nail === 'peg' ? 0 : q.hairs, colors: t.rope, shade: t.shade }); scene.add(this.rope.group);
-    this.rope.uniforms.uShade.value = this.shaded ? 1 : 0; this.#endCap(brass); this.#pegs(t);
-    const c = new THREE.Color(t.ui.gold); for (const h of [this.halo, this.ringGlow]) h.material.uniforms.c.value.copy(c);
+    this.rope = new Rope({ samples: q.rope, sides: q.sides, hairs: t.nail === 'peg' ? 0 : q.hairs, colors: t.rope, shade: t.shade, skip: 0.36, glow: t.glow }); scene.add(this.rope.group);
+    this.rope.uniforms.uShade.value = this.shaded ? 1 : 0; this.#endCap(brass); this.#tie(t); this.#pegs(t);
+    this.bead.material.uniforms.c.value.copy(this.rope.uniforms.uHot.value); const c = new THREE.Color(t.ui.gold); for (const h of [this.halo, this.ringGlow]) h.material.uniforms.c.value.copy(c);
+  }
+  /** How the string is made fast to the picture: a loop through the ring, bound with twine. */
+  #tie(t) {
+    const g = this.tie = new THREE.Group(), R = 0.135, pts = []; for (let i = 0; i <= 40; i++) { const a = Math.PI / 2 + (i / 40) * Math.PI * 2; pts.push(0, 0.16 + Math.sin(a) * R * 1.15, Math.cos(a) * R); }
+    const loop = this.loop = new Rope({ samples: 72, sides: 12, radius: 0.066, bend: 0.06, colors: t.rope, shade: [t.shade[0], t.shade[0], t.shade[0]] }); loop.uniforms.uShade.value = this.shaded ? 1 : 0; loop.set(new Float32Array(pts), 41); g.add(loop.group);
+    const turns = 6, prof = [[0.05, 0.27]]; for (let i = 0; i <= turns * 6; i++) { const f = i / (turns * 6); prof.push([0.118 + 0.014 * Math.abs(Math.sin(f * turns * Math.PI)), 0.28 + f * 0.2]); } prof.push([0.05, 0.49]);
+    const bind = new THREE.Mesh(new THREE.LatheGeometry(prof.map((q) => new THREE.Vector2(...q)), 24), new THREE.MeshStandardMaterial({ color: t.twine ?? 0xcbb083, roughness: 0.85 })); bind.castShadow = bind.receiveShadow = true; g.add(bind); this.scene.add(g);
+  }
+  /** Put the tie on the ring at p, facing along the string. */
+  setTie(p, n) {
+    let k = 1; while (k < n - 1 && Math.hypot(p[k * 3] - p[0], p[k * 3 + 1] - p[1], p[k * 3 + 2] - p[2]) < 0.5) k++;
+    TY.set(p[k * 3] - p[0], p[k * 3 + 1] - p[1], p[k * 3 + 2] - p[2]).normalize(); TZ.set(0, 0, 1).addScaledVector(TY, -TY.z); if (TZ.lengthSq() < 0.01) TZ.set(0, 1, 0).addScaledVector(TY, -TY.y); TZ.normalize(); TX.crossVectors(TY, TZ);
+    this.tie.quaternion.setFromRotationMatrix(TM.makeBasis(TX, TY, TZ)); this.tie.position.set(p[0], p[1], p[2]);
   }
   /** The loose end: a brass aglet and a little hook. */
   #endCap(brass) {
@@ -94,6 +107,10 @@ export class Stage {
       vertexShader: 'varying vec2 v; void main(){ v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: 'varying vec2 v; uniform vec3 c; uniform float t,a; void main(){ float r=length(v); float p=fract(t*.55); float ring=exp(-pow((r-mix(.35,.95,p))/.045,2.))*(1.-p)+exp(-pow((r-.42)/.035,2.))*.55; gl_FragColor=vec4(c*1.25,clamp((ring+exp(-r*r*7.)*.18)*a,0.,1.)); }' }));
     this.halo.scale.setScalar(2); this.halo.renderOrder = 9; this.scene.add(this.halo);
+    // a bead of light that rides along the string, never hidden by a strand in front
+    this.bead = new THREE.Mesh(this.halo.geometry, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { c: { value: new THREE.Color() } }, vertexShader: this.halo.material.vertexShader,
+      fragmentShader: 'varying vec2 v; uniform vec3 c; void main(){ float r=length(v), core=1.-smoothstep(.20,.27,r), halo=exp(-r*r*7.)*.6; gl_FragColor=vec4(mix(c,vec3(1.),core*.75)*1.2,max(core,halo)*(1.-smoothstep(.9,1.,r))); }' }));
+    this.bead.scale.setScalar(1.5); this.bead.renderOrder = 10; this.bead.visible = false; this.scene.add(this.bead);
     this.ringGlow = this.halo.clone(); this.ringGlow.material = this.halo.material.clone(); this.ringGlow.scale.setScalar(1.7); this.scene.add(this.ringGlow);
   }
   #shards() {
@@ -103,7 +120,7 @@ export class Stage {
     this.shards.frustumCulled = false; this.shards.visible = false; this.scene.add(this.shards);
   }
   /** Safe Hands draws the string light at one end and dark at the other, so strands can be told apart. */
-  shade(on) { this.shaded = on; this.rope.uniforms.uShade.value = on ? 1 : 0; this.rope.uniforms.uGlow.value = -99; }
+  shade(on) { this.shaded = on; this.loop.uniforms.uShade.value = on ? 1 : 0; this.rope.uniforms.uShade.value = on ? 1 : 0; this.rope.uniforms.uGlow.value = -99; }
   setNails(list) {
     for (const n of this.nails.values()) { this.scene.remove(n.mesh, n.rose); }
     this.nails.clear();
@@ -165,4 +182,5 @@ export class Stage {
     this.post.render(this.scene, this.camera, this.time, this.camera.position.z - 0.6);
   }
 }
+const TX = new THREE.Vector3(), TY = new THREE.Vector3(), TZ = new THREE.Vector3(), TM = new THREE.Matrix4();
 export { FRAME, FLOOR_Y, HEAD_Z };
