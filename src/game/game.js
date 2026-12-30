@@ -23,7 +23,7 @@ export class Game {
     this.run = null; this.waits.length = 0; this.auto = this.held = this.rewind = this.pulling = this.pieces = this.loose = this.fallBody = this.sim = this.recording = this.recorded = this.bits = null; this.speed = 1; this.easing = false; this.gone = ''; this.used = 0; this.hurry = false;
     this.level = level; this.fails = 0; this.peeked = null;
     this.stage.setNails(level.nails); this.nails = level.nails; this.#fresh(); this.look = this.held2 = null;
-    this.stage.shade(!!level.safe && !level.demo); this.trace = null;
+    this.stage.shade(!level.lesson && !level.demo); this.trace = null;
     if (level.safe) return this.#safe();
     this.resetPicture(); this.enter('wind', true);
     this.ui.askPull(null); this.ui.level(level); this.ui.word(this.word, level.par);
@@ -93,9 +93,9 @@ export class Game {
   // ---------- winding ----------
   grab(px, py, quiet = false) {
     if (this.mode !== 'wind' || this.auto) return false;
-    const w = this.stage.toWorld(px, py); this.held = { dx: this.end.x - w.x, dy: this.end.y - w.y, sx: px, sy: py }; if (!quiet) { this.#unpeek(); this.ui.grabbed(); } return true;
+    const w = this.stage.toWorld(px, py); this.held = { dx: this.end.x - w.x, dy: this.end.y - w.y, sx: px, sy: py, quiet }; if (!quiet) { this.#unpeek(); this.ui.grabbed(); } return true;
   }
-  drag(px, py) { if (!this.held) return; if (Math.hypot(px - this.held.sx, py - this.held.sy) > 7) this.#unpeek(); const w = this.stage.toWorld(px, py); this.moveTo({ x: w.x + this.held.dx, y: w.y + this.held.dy }); }
+  drag(px, py) { if (!this.held) return; if (Math.hypot(px - this.held.sx, py - this.held.sy) > 7) { this.#unpeek(); if (this.held.quiet) { this.held.quiet = false; this.ui.grabbed(); } } const w = this.stage.toWorld(px, py); this.moveTo({ x: w.x + this.held.dx, y: w.y + this.held.dy }); }
   drop() { if (!this.held) return; this.held = null; if (this.nearRing()) this.hang(); }
   nearRing() { return Math.hypot(this.end.x - EYE_R.x, this.end.y - EYE_R.y) < SNAP; }
 
@@ -114,13 +114,13 @@ export class Game {
     if (!made) return;
     this.word = reduce(before + made);
     if (this.word === before) return;
-    this.pluck = 1;
+    this.pluck = 1; this.unfollow();
     if (this.word.length > before.length) this.audio.wrap(); else this.audio.unwrap();
     this.ui.word(this.word, this.level.par); this.ui.hint(null);
   }
   #winding(dt) {
     const s = this.stage;
-    if (this.auto) this.#autoStep(dt);
+    if (this.auto) this.#autoStep(dt); this.#tracing(dt);
     const k = 1 - Math.exp(-dt * 30), near = this.nearRing(), aim = near && (this.held || this.auto?.hook) ? { x: EYE_R.x, y: EYE_R.y + 0.08 } : this.end;
     // the drawn end trails the finger slightly; its winding class is the finger's
     const prev = { ...this.shown }; this.shown.x += (aim.x - this.shown.x) * k; this.shown.y += (aim.y - this.shown.y) * k;
@@ -156,7 +156,7 @@ export class Game {
   peek(gone) {
     if (this.mode !== 'wind' || this.auto || this.level.lesson) return; this.held = null;
     if (this.peeked?.gone === gone && this.peeked.t < 2.4) { this.peeked.t = 9; return; }
-    this.#unpeek(); const left = pull(this.word, gone); this.peeked = { gone, left, t: 0, k: 0 }; this.audio.pop(); this.ui.hint(null); this.ui.peek(this.word, gone, left);
+    this.#unpeek(); this.unfollow(); const left = pull(this.word, gone); this.peeked = { gone, left, t: 0, k: 0 }; this.audio.pop(); this.ui.hint(null); this.ui.peek(this.word, gone, left);
   }
   #unpeek() {
     if (!this.peeked) return; for (const id of this.peeked.gone) this.#ghost(id, 0); this.peeked = null; this.ui.peekOver();
@@ -193,12 +193,15 @@ export class Game {
   }
   undo() { if (this.word) { this.ui.hint(null); this.autoWind(inverse(this.word.at(-1))); } }
   clear() { if (this.mode !== 'wind' || this.auto || !this.word) return; if (this.level.start) { this.#unpeek(); this.#fresh(); this.ui.word(this.word, this.level.par); return; } const next = () => { if (this.word) this.autoWind(inverse(this.word.at(-1)), next); }; next(); }
-  hint() { if (this.mode !== 'wind') return; this.#unpeek(); this.ui.hint(nextStep(this.word, this.level), this.nails); }
+  /** Take turns off until only the first k are left. */
+  backTo(k) { const next = () => { if (this.word.length > k) this.autoWind(inverse(this.word.at(-1)), next); }; next(); }
+  check() { this.#unpeek(); if (this.word) this.follow(); }
+  hint() { if (this.mode !== 'wind') return; this.#unpeek(); this.unfollow(); this.ui.hint(nextStep(this.word, this.level), this.nails); }
 
   // ---------- hanging and pulling ----------
   async hang() {
     if (this.mode !== 'wind') return;
-    this.#unpeek(); const run = (this.run = Symbol()); this.auto = this.held = null; this.ui.hint(null);
+    this.#unpeek(); this.unfollow(); const run = (this.run = Symbol()); this.auto = this.held = null; this.ui.hint(null);
     this.stage.unzoom(); this.end = { ...EYE_R }; this.audio.hook();
     this.sim = falls(this.word) ? { x: 0, y: 0, th: 0, vx: 0, vy: 0, w: 0, idle: true } : new Hanging(this.word, this.nails); this.pieces = null; this.gone = ''; this.loose = this.fallBody = null;
     this.enter('hang'); this.ui.say('');
@@ -285,6 +288,9 @@ export class Game {
     else { const c = this.last, at = c.path.contacts.map(() => [1e9, 0]); for (let i = 1; i < c.count; i++) { L += len(c.points, i * 3); const k = c.contact[i]; if (k !== null && k >= 0) { at[k][0] = Math.min(at[k][0], L); at[k][1] = L; } } at.forEach(([f, t], k) => put(f, t, c.path.contacts[k].letters)); }
     this.trace = { s: 0, L, marks: marks.sort((a, b) => a.s - b.s), v: L / Math.min(8, Math.max(2.6, L / 6.5)) };
   }
+  #tracing(dt) {
+    const q = this.trace; if (!q) return; q.s += dt * q.v; this.stage.rope.uniforms.uGlow.value = q.s; while (q.marks.length && q.marks[0].s <= q.s) { this.audio.tick(); this.ui.traced(q.marks.shift().l); } if (q.s > q.L + 3) this.unfollow();
+  }
   unfollow() { if (this.trace) { this.trace = null; this.ui.traced(null); } this.stage.rope.uniforms.uGlow.value = -99; }
   /** One look: the nail slides out and back, and the turns show what would be left. */
   glance(id) { this.#lookAway(); this.look = { id, t: 0 }; this.audio.pop(); }
@@ -344,7 +350,7 @@ export class Game {
     const s = this.stage; this.since = (this.since ?? 0) + dt;
     if (this.easing) { this.speed += (1 - this.speed) * Math.min(1, (dt / this.speed) * this.easing); if (this.speed > 0.97) { this.speed = 1; this.easing = false; } }
     if (this.pulling) this.#nailMotion(dt);
-    if (this.trace) { const q = this.trace; q.s += dt * q.v; this.stage.rope.uniforms.uGlow.value = q.s; while (q.marks.length && q.marks[0].s <= q.s) { this.audio.tick?.(); this.ui.traced(q.marks.shift().l); } if (q.s > q.L + 3) { this.unfollow(); } }
+    this.#tracing(dt);
     if (this.look) { const q = this.look; q.t += dt; if (q.t > 2.6) this.#lookAway(); else this.#ghost(q.id, 0.62 * smooth(Math.min(q.t * 3, (2.6 - q.t) * 3))); }
     if (this.mode === 'won' && this.fallBody?.rest && this.loose?.still) return;
     const pic = s.picture;

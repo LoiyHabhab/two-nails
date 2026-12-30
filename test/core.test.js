@@ -135,3 +135,14 @@ test('Daily: one run per calendar day, streaks, and a share text that gives noth
   let s = addDay(null, 5, 5); assert.deepEqual([s.count, s.perfect], [1, 1]); s = addDay(s, 5, 0); assert.equal(s.played, 1); s = addDay(s, 6, 3); assert.equal(s.count, 2); assert.equal(streakNow(s, 7), 2); assert.equal(streakNow(s, 8), 0); s = addDay(s, 9, 1); assert.deepEqual([s.count, s.best, s.played], [1, 2, 3]);
   const t = shareText(3, ['ok', 'bad', 'ok', 'ok', 'ok'], 4, 'https://x/#daily'); assert.ok(t.includes('4/5') && !/red|blue|green|amber/.test(t));
 });
+
+test('Hints: all shortest answers are known, every plan is one of them, and no good turn is called wrong', async () => {
+  const { answers } = await import('../src/core/answers.js'), { PLANS, nearest, check, stepsDone } = await import('../src/game/hints.js'), { LEVELS, nextStep } = await import('../src/game/levels.js');
+  const COUNT = { 'a|b': 8, abc: 48, 'ac|bc': 80, 'ab|ac|bc': 48, 'b|ac': 48, abcd: 384, 'acd|bcd': 960, 'abd|acd|bcd': 672, 'bd|acd': 672, 'abc|abd|acd|bcd': 384, 'ac|bc|ad|bd': 512, 'bc|ad': 256, 'ac|bc|bd': 256, 'b|acd': 384, 'bc|bd|acd': 256, 'bc|abd|acd': 256, 'a|b|c': 240, 'ad|bd|cd': 5280, 'c|ad|bd': 3264, 'ac|ad|bd|cd': 3456, 'abc|ad|bd|cd': 3456, 'ac|bc|ad|bd|cd': 384, 'a|b|cd': 384 };
+  for (const l of LEVELS) {
+    const all = answers(l.rule); assert.equal(all.size, COUNT[l.rule], l.rule); const plan = PLANS[l.rule]; assert.ok(plan.why);
+    if (plan.steps) { const w = plan.steps.map((s) => s[1]).join(''); assert.ok(all.has(w), l.rule + ' plan ' + w); assert.ok(w.startsWith(l.start)); assert.equal(stepsDone(w, l), plan.steps.length); assert.equal(stepsDone([...w].map(inverse).join(''), l), plan.steps.length); }
+    let i = 0; for (const w of all) { if (i++ % 7) continue; assert.equal(w.length, l.par); assert.ok(satisfies(w, l.rule, l.ids)); for (let k = 1; k < w.length; k++) assert.equal(check(w.slice(0, k), l).extra, 0); assert.ok(nextStep(w, l).hook); }
+    for (let t = 0; t < 40; t++) { let w = reduce(randomWord(l.ids, 9)), n = 0; while (!nextStep(w, l).hook) { w = reduce(w + nextStep(w, l).letter); assert.ok(n++ < 40); } assert.ok(satisfies(w, l.rule, l.ids)); }   // following the hints always gets there
+  }
+});

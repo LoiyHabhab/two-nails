@@ -1,4 +1,5 @@
-import { SOLUTIONS, idsOf, testsFor, satisfies } from '../core/rules.js';
+import { SOLUTIONS, idsOf, testsFor } from '../core/rules.js';
+import { nearest } from './hints.js';
 import { inverse, nailOf } from '../core/word.js';
 
 export const NAMES = { a: 'red', b: 'blue', c: 'green', d: 'amber' };
@@ -13,22 +14,13 @@ const HAND = 4.5, LEAST = 30;                              // room to swing the 
 
 export function makeLevel(rule, title, text, start = '') {
   const ids = idsOf(rule), par = SOLUTIONS[rule].length, nails = [...ids].map((id, i) => ({ id, x: LAYOUT[ids.length][i][0], y: LAYOUT[ids.length][i][1] }));
-  let known;
-  return { id: rule + (start && ':' + start), rule, title, text, start, ids, par, nails, tests: testsFor(rule, ids), string: Math.max(LEAST, LONGEST[rule] + HAND),
-    get solutions() { return (known ??= par <= 6 && ids.length < 4 ? allShortest(rule, ids, par) : [SOLUTIONS[rule]]); } };
-}
-function allShortest(rule, ids, len) {
-  const letters = [...ids, ...ids.toUpperCase()], out = [];
-  const go = (w) => { if (w.length === len) { if (satisfies(w, rule, ids)) out.push(w); return; } for (const c of letters) if (w.at(-1) !== inverse(c)) go(w + c); };
-  go(''); return out;
+  return { id: rule + (start && ':' + start), rule, title, text, start, ids, par, nails, tests: testsFor(rule, ids), string: Math.max(LEAST, LONGEST[rule] + HAND) };
 }
 /** What a hint should say next: unwind, wind this letter, or hook it on. */
 export function nextStep(word, level) {
-  const solutions = level.guide ? [level.guide] : level.solutions; let best = null, n = -1;
-  for (const s of solutions) { let k = 0; while (k < word.length && word[k] === s[k]) k++; if (k > n) { n = k; best = s; } }
-  if (n < word.length) return { undo: true, nail: nailOf(word.at(-1)), letter: inverse(word.at(-1)) };
-  if (n === best.length) return { hook: true };
-  return { letter: best[n], nail: nailOf(best[n]) };
+  const { good, answer } = nearest(word, level);
+  if (good < word.length) return { undo: true, nail: nailOf(word.at(-1)), letter: inverse(word.at(-1)) };
+  return good === answer.length ? { hook: true } : { letter: answer[good], nail: nailOf(answer[good]) };
 }
 
 /** Two hands-on lessons: a nail holds the picture; with two, one is enough. The player does the pulling. */

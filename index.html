@@ -35,6 +35,11 @@
   <div id="tests"></div>
 </header>
 <p id="say" role="status" aria-live="polite"></p>
+<section id="tip" hidden aria-label="Hint">
+  <header><h2 id="tipTitle"></h2><button id="tipClose" aria-label="Close the hint"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+  <p id="tipText"></p><ol id="tipSteps"></ol>
+  <div><button id="tipCheck" class="main">Check my string</button><button id="tipMove">Show the next move</button></div>
+</section>
 <footer>
   <div id="trail"><ol id="word" aria-label="Your winding so far"></ol><span id="count"></span></div>
   <nav>
