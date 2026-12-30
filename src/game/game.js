@@ -260,7 +260,7 @@ export class Game {
     for (;;) {
       const free = this.nails.filter((n) => !out.includes(n.id)), id = await new Promise((r) => { this.pullNail = r; this.ui.askPull(free, true); }); this.pullNail = null; if (this.run !== run) return;
       this.#lookAway(); this.unfollow(); this.stage.unzoom(); this.ui.askPull(null); this.ui.say(''); this.recording = []; out += id;
-      await this.#pull(id, out); const was = left; left = pull(was, id); const fell = left === ''; this.ui.pulled(was, id);
+      await this.#pull(id, out); const was = left; left = pull(was, id); const fell = left === ''; this.ui.pulled(was, id); if (fell || out.length === l.take) this.ui.verdict(!fell);
       if (this.pieces && !fell) this.#releaseAgain(was, id); else this.#release(left, fell);
       if (fell) { await this.wait(2.3); this.recorded = this.recording; this.recording = null; this.mode = 'won'; this.enterWonView(); this.ui.safeEnd(false, was, id); return; }
       this.audio.taut(); this.ui.safePulled(was, id, out.length, l.take); await this.wait(out.length === l.take ? 1.9 : 1.15);

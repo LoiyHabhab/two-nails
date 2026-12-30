@@ -3,6 +3,7 @@ import { Game } from './game/game.js';
 import { Audio } from './game/audio.js';
 import { LEVELS, CHAPTERS, LESSONS, NAMES, PICTURES, starsFor } from './game/levels.js';
 import { makeRun, DEMO, because, runStars, RUN_LENGTH } from './game/safe.js';
+import { dayNumber, dailyRun, ROOMS, untilNext, addDay, streakNow, shareText } from './game/daily.js';
 import { THEMES } from './scene/themes.js';
 import { NAIL_COLORS } from './scene/nails.js';
 import { nailOf, inverse, pull } from './core/word.js';
@@ -28,7 +29,7 @@ function paintUi(id) {
 }
 const ui = {
   level(l) {
-    body.classList.toggle('safe', !!l.safe); body.classList.remove('looking', 'peeking'); if (l.safe) return this.safeLevel(l);
+    choices = null; $('stars').className = ''; body.classList.toggle('safe', !!l.safe); body.classList.remove('looking', 'peeking'); if (l.safe) return this.safeLevel(l);
     $('rule').innerHTML = l.text; $('end').hidden = true; body.classList.remove('won');
     $('name').textContent = l.lesson ? '' : `Level ${l.index + 1}: ${l.title}`;
     const row = (fall) => { const chips = l.tests.map((t, i) => (t.fall === fall ? `<button data-t="${i}" aria-label="See it without ${list(t.gone)}. It must ${fall ? 'fall' : 'hold'}.">${[...t.gone].map(dot).join('')}</button>` : '')).join(''); return chips && `<div class="${fall ? 'fall' : 'stay'}"><b>${ICON[fall ? 'fall' : 'stay']}Must ${fall ? 'fall' : 'hold'} without</b>${chips}</div>`; };
@@ -61,7 +62,7 @@ const ui = {
   // ----- Safe Hands -----
   safeLevel(l) {
     if (l.demo) { $('end').hidden = true; body.classList.remove('won', 'lesson'); this.coach = null; this.guide(false); this.hint(null); this.say(''); return; }
-    $('rule').innerHTML = l.text; $('end').hidden = true; body.classList.remove('won', 'lesson'); $('name').textContent = `Safe Hands: picture ${l.step + 1} of ${RUN_LENGTH}`; this.coach = null; this.guide(false); this.hint(null); shownWord = '';
+    $('rule').innerHTML = l.text; $('end').hidden = true; body.classList.remove('won', 'lesson'); $('name').textContent = `${safe.day ? `Daily #${safe.day}` : 'Safe Hands'}: picture ${l.step + 1} of ${RUN_LENGTH}`; this.coach = null; this.guide(false); this.hint(null); shownWord = '';
     $('tests').className = ''; this.pips(); $('look').disabled = safe.looked; $('look').classList.remove('on');
     this.picked = null; this.say(''); if (safe.first && !l.step && !safe.tried) { this.say('Follow the string from its light end. Every turn round a nail is a token below.'); safe.lead = setTimeout(() => { if (game.level === l && this.pull && !this.picked) { game.follow(); $('follow').classList.add('on'); } }, 900); }
   },
@@ -72,14 +73,21 @@ const ui = {
     shownWord = w; $('count').textContent = `Nails out: ${out} of ${take}`;
   },
   safePulled(was, id, out, take) { $('count').textContent = `Nails out: ${out} of ${take}`; this.say(because(was, id), 'good'); },
+  /** Written down the moment it is decided, so a reload cannot take back a drop. */
+  verdict(ok) { if (!safe || safe.results[safe.at]) return; safe.results[safe.at] = ok ? 'ok' : 'bad'; if (safe.day) saveDaily(); },
   safeEnd(ok, was, id) {
-    if (!safe.results[safe.at]) safe.results[safe.at] = ok ? 'ok' : 'bad'; this.pips();
+    this.pips(); if (safe.day) return this.dailyStep(ok, was, id);
     if (ok && safe.at < RUN_LENGTH - 1) { safe.at++; safe.tried = false; return showSafe(); }
     const saved = safe.results.filter((r) => r === 'ok').length, best = Number(store.get('safe.best')) || 0; if (ok) { safe.done = true; game.rest(); store.set('safe.best', Math.max(best, saved)); }
     $('endTitle').textContent = !ok ? 'Dropped it' : saved === RUN_LENGTH ? 'Safe hands' : saved >= 3 ? 'Steady enough' : 'Butterfingers';
     $('endText').textContent = !ok ? because(was, id) : saved === RUN_LENGTH ? 'Five pictures, not one dropped.' : `${saved} of ${RUN_LENGTH} saved on the first try.${best > saved ? ` Your best is ${best}.` : ''}`;
     $('stars').hidden = !ok; $('stars').innerHTML = ok ? starRow(runStars(saved)) : ''; if (!ok) safe.tried = true;
     $('next').hidden = false; $('next').textContent = ok ? 'New run' : 'Try it again'; $('again').hidden = !ok; $('again').classList.remove('main'); $('again').textContent = 'Home'; $('replay').hidden = ok;
+    $('end').hidden = false; body.classList.add('won'); this.say(''); $('next').focus({ preventScroll: true });
+  },
+  dailyStep(ok, was, id) {
+    const last = safe.at === RUN_LENGTH - 1, on = () => { if (last) return showDaily(); safe.at++; showSafe(); }; if (ok) { if (last) game.rest(); return on(); }
+    choices = { next: on }; $('endTitle').textContent = 'Dropped it'; $('endText').textContent = because(was, id); $('stars').hidden = true; $('next').hidden = false; $('next').textContent = last ? 'See your result' : 'Next picture'; $('again').hidden = true; $('replay').hidden = false;
     $('end').hidden = false; body.classList.add('won'); this.say(''); $('next').focus({ preventScroll: true });
   },
   /** The glow reaches turn i of the string; null when it is done. */
@@ -92,15 +100,15 @@ const ui = {
     if (this.picked === id) { this.picked = null; return game.pullNail?.(id); }
     game.unfollow(); this.picked = id; audio.wrap(); [...$('pulls').children].forEach((b) => { const on = b.dataset.id === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.querySelector('span')?.remove(); if (on) b.insertAdjacentHTML('beforeend', `<span>Pull ${NAMES[id]}</span>`); });
     [...$('word').children].forEach((e, i) => { e.classList.remove('gone', 'caught', 'lit'); e.classList.toggle('off', nailOf(shownWord[i]) === id); });
-    const l = game.level; if (safe.first && !l.step) this.say(pull(shownWord, id) ? 'One turn would be left, so it would still hold. Tap again to pull it.' : 'Same color, opposite arrows, side by side: those two undo each other. Nothing would hold it.'); else if (safe.first || safe.tried) this.say('Side by side, same color, opposite arrows? Those undo each other.'); else this.say('');
+    const l = game.level; if (safe.first && l.word === 'abA') this.say(pull(shownWord, id) ? 'One turn would be left, so it would still hold. Tap again to pull it.' : 'Same color, opposite arrows, side by side: those two undo each other. Nothing would hold it.'); else if (safe.first || safe.tried) this.say('Side by side, same color, opposite arrows? Those undo each other.'); else this.say('');
   },
   unpick() { this.picked = null; for (const e of $('word').children) e.classList.remove('off'); for (const b of $('pulls').children) { b.classList.remove('on'); b.querySelector('span')?.remove(); } },
   /** The one look of a run: the next nail tapped slides out and back instead of being pulled. */
   aim(on) { this.unpick(); game.unfollow(); body.classList.toggle('looking', on); $('look').classList.toggle('on', on); this.say(on ? 'Tap a nail to look at the string without it.' : ''); },
   async glance(id) {
-    this.aim(false); safe.looked = true; $('look').disabled = true; const w = shownWord, left = pull(w, id), say = $('say'); game.glance(id); this.pulled(w, id);
+    this.aim(false); safe.looked = true; if (safe.day) saveDaily(); $('look').disabled = true; const w = shownWord, left = pull(w, id), say = $('say'); game.glance(id); this.pulled(w, id);
     this.say(left ? `Without ${NAMES[id]} it would still hold.` : `Without ${NAMES[id]} it would fall.`, left ? 'good' : 'bad'); const said = say.textContent, l = game.level;
-    await game.wait(2.6); if (game.level !== l || !this.pull) return; for (const e of $('word').children) e.classList.remove('gone', 'caught'); if (say.textContent === said) this.say('That was your one look for this run.');
+    await game.wait(2.6); if (game.level !== l || !this.pull) return; for (const e of $('word').children) e.classList.remove('gone', 'caught'); if (say.textContent === said) this.say(safe.day ? 'That was your one look for today.' : 'That was your one look for this run.');
   },
   askPull(nails, quiet) {
     if (game?.level?.demo) nails = null; this.picked = null;
@@ -154,7 +162,7 @@ const ui = {
   testing(i) { if (i <= 0) this.clearMarks(); for (const b of $('tests').querySelectorAll('[data-t]')) b.classList.toggle('now', +b.dataset.t === i); if (i < 0 && game.fails >= 2) $('hint').classList.add('nudge'); },
   result(i, ok) { this.mark(i, ok); },
   rewinding() { },
-  pads(mode) { if (game?.level?.demo) return innerHeight < 480 ? { top: 46, bottom: 112 } : { top: 110, bottom: innerWidth > 680 ? 190 : 270 }; if (game?.level?.safe && innerHeight < 480 && mode === 'hang') return { top: 74, bottom: 48 }; const h = innerHeight, hd = (game?.level?.safe ? 22 : 0) + document.querySelector('header').offsetHeight - (game?.level?.tests.length > 6 ? 6 : 34); return mode === 'fall' ? { top: Math.min(hd * 0.6, h * 0.12), bottom: Math.min(180, h * 0.24) } : { top: Math.min(hd, h * 0.32), bottom: mode === 'wind' ? Math.min(120, h * 0.18) : Math.min(196, h * 0.3) }; },
+  pads(mode) { if (game?.level?.demo) return innerHeight < 480 ? { top: 40, bottom: 160 } : { top: 110, bottom: innerWidth > 680 ? 270 : 330 }; if (game?.level?.safe && innerHeight < 480 && mode === 'hang') return { top: 74, bottom: 48 }; const h = innerHeight, hd = (game?.level?.safe ? 22 : 0) + document.querySelector('header').offsetHeight - (game?.level?.tests.length > 6 ? 6 : 34); return mode === 'fall' ? { top: Math.min(hd * 0.6, h * 0.12), bottom: Math.min(180, h * 0.24) } : { top: Math.min(hd, h * 0.32), bottom: mode === 'wind' ? Math.min(120, h * 0.18) : Math.min(196, h * 0.3) }; },
   hint(step, nails) {
     if (game?.level.lesson) return;
     const svg = $('arrows'); svg.innerHTML = ''; clearTimeout(this.ht); if (!step) return; $('hint').classList.remove('nudge');
@@ -191,7 +199,7 @@ async function boot() {
   await document.fonts.ready.catch(() => {});
   game = new Game(stage, audio, ui, { calm: calmQuery.matches });
   calmQuery.addEventListener?.('change', (e) => { game.calm = e.matches; });
-  rooms(stage); if (window.__skipIntro) play(current()); else if (location.hash === '#safe') startSafe(); else showHome(); game.refit(); game.update(0.016); stage.render();
+  rooms(stage); const link = location.hash; if (window.__skipIntro) play(current()); else { showHome(); if (link === '#safe') startSafe(); else if (link === '#daily') startDaily(); } game.refit(); game.update(0.016); stage.render();
   $('bar').style.width = '100%'; requestAnimationFrame(() => { $('load').classList.add('done'); setTimeout(() => $('load').remove(), 1000); });
   input(stage);
   window.__tn = { game, stage, ui, step(s, dt = 1 / 60) { return (async () => { for (let t = 0; t < s; t += dt) { game.update(dt); ui.drawGuide(dt); closer?.tick(dt); await 0; await 0; await 0; await 0; } })(); } };
@@ -203,18 +211,43 @@ function play(level) {
   if (level.lesson) { if (!store.get('design')) window.__go?.('sun', true); return; } store.set('learned', '1'); store.set('at', level.id); if (!store.get('design')) window.__go?.(CHAPTERS[level.chapter].room, true);
 }
 /** Safe Hands: five pictures in a row, and which of them were saved first time. */
-let safe = null;
+let safe = null, choices = null;
+// ----- the daily run -----
+const today = () => window.__day ?? dayNumber(), read = (k) => { try { return JSON.parse(store.get(k)); } catch { return null; } };
+const saveDaily = () => store.set('daily', JSON.stringify({ n: safe.day, results: safe.results, looked: safe.looked }));
+const finished = (d, n) => d?.n === n && d.results?.length === RUN_LENGTH;
+function startDaily() {
+  const n = today(), d = read('daily'), mine = d?.n === n && Array.isArray(d.results) ? d : { results: [], looked: false }; if (finished(d, n)) return showDaily();
+  closePanels(); leaveSafe(); safe = { day: n, first: !store.get('safe.best') && !read('streak'), lead: 0, run: dailyRun(n), at: mine.results.length, results: mine.results, looked: mine.looked, tried: false }; showSafe();
+}
+/** The day's result, over whatever is on the wall. */
+function showDaily() {
+  const d = safe?.day ? { n: safe.day, results: safe.results } : read('daily'), saved = d.results.filter((r) => r === 'ok').length, s = addDay(read('streak'), d.n, saved), run = streakNow(s, today()); store.set('streak', JSON.stringify(s));
+  closePanels(); body.classList.remove('home'); $('home').hidden = true; clearTimeout(safe?.lead); ui.say(''); $('tests').innerHTML = '';
+  $('endTitle').textContent = `Daily #${d.n}: ${saved} of ${RUN_LENGTH}`; $('stars').className = 'marks'; $('stars').hidden = false; $('stars').innerHTML = d.results.map((r, i) => `<i class="${r}" style="--i:${i}">${MARK[r]}</i>`).join('');
+  $('endText').textContent = `${saved === RUN_LENGTH ? 'Not one dropped. ' : ''}${run > 1 ? `${run} days in a row. ` : ''}${s.played > 1 ? `Best streak ${s.best}, perfect days ${s.perfect}. ` : ''}Next one in ${untilNext()}.`;
+  $('next').hidden = false; $('next').textContent = 'Share result'; $('again').hidden = false; $('again').classList.remove('main'); $('again').textContent = 'Home'; $('replay').hidden = true; $('end').hidden = false; body.classList.add('won'); $('next').focus({ preventScroll: true });
+  choices = { again: showHome, next: async () => {
+    const text = shareText(d.n, d.results, run, `${location.origin}${location.pathname}#daily`), b = $('next');
+    if (coarse && navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied, ready to paste'; } catch { b.textContent = 'Could not copy'; } setTimeout(() => { if (choices) b.textContent = 'Share result'; }, 2200);
+  } };
+}
 function leaveSafe() { clearTimeout(safe?.lead); safe = null; $('cut').classList.remove('on'); }
 /** The front door: both games, side by side, over a picture that is quietly hanging there. */
 function showHome() {
-  closePanels(); leaveSafe(); const solved = LEVELS.filter((l) => gained(l)).length, best = Number(store.get('safe.best')) || 0, fresh = !store.get('learned') && !best;
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  closePanels(); leaveSafe(); const n = today(), d = read('daily'), begun = d?.n === n && d.results?.length, days = streakNow(read('streak'), n);
+  $('dailyDate').textContent = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); $('dailyStreak').textContent = days ? `${days} day${days > 1 ? 's' : ''} in a row` : '';
+  $('dailyAt').textContent = finished(d, n) ? `${d.results.filter((r) => r === 'ok').length} of ${RUN_LENGTH} today. Next one in ${untilNext()}.` : begun ? `Carry on at picture ${begun + 1} of ${RUN_LENGTH}.` : 'Same five pictures for everyone, one chance each.';
+  const solved = LEVELS.filter((l) => gained(l)).length, best = Number(store.get('safe.best')) || 0, fresh = !store.get('learned') && !best;
   $('trapAt').textContent = solved ? `${solved} of ${LEVELS.length} solved` : store.get('learned') ? `Level ${current().index + 1} of ${LEVELS.length}` : 'Start here, it takes a minute'; $('safeAt').textContent = best ? `Best run: ${best} of ${RUN_LENGTH}` : 'New'; $('goTrap').classList.toggle('first', fresh);
   body.classList.remove('safe', 'busy', 'looking', 'peeking'); body.classList.add('home'); $('home').hidden = false; game.start(DEMO);
 }
 function startSafe() { closePanels(); leaveSafe(); safe = { first: !store.get('safe.best'), lead: 0, run: makeRun(window.__seed ?? (Math.random() * 2 ** 31) | 0, !store.get('safe.best')), at: 0, results: [], looked: false, tried: false }; showSafe(); }
 async function showSafe() {
   const cut = $('cut'), mine = safe; cut.classList.add('on'); await new Promise((r) => setTimeout(r, calmQuery.matches ? 20 : 300)); if (safe !== mine) return;
-  if (!store.get('design')) await window.__go?.('salon', true); await game.stage.setPainting(PICTURES[(safe.at * 2 + 1) % PICTURES.length]); if (safe !== mine) return cut.classList.remove('on');
+  if (!store.get('design')) await window.__go?.(safe.day ? ROOMS[safe.day % ROOMS.length] : 'salon', true); await game.stage.setPainting(PICTURES[(safe.at * 2 + 1 + (safe.day ?? 0)) % PICTURES.length]); if (safe !== mine) return cut.classList.remove('on');
   clearTimeout(safe.lead); body.classList.remove('home'); $('home').hidden = true; game.start(safe.run[safe.at]); cut.classList.remove('on');
 }
 function current() { return LEVELS.find((l) => l.id === store.get('at')) ?? LEVELS[Math.min(LEVELS.length - 1, LEVELS.findLastIndex((l) => gained(l)) + 1)]; }
@@ -297,8 +330,8 @@ function input(stage) {
     ui.grabbed(); e.preventDefault();
   });
   const on = (b, f) => $(b).addEventListener('click', () => { audio.wake(); lastTouch = performance.now(); f(); });
-  on('undo', () => game.undo()); on('clear', () => game.clear()); on('hint', () => game.hint()); on('again', () => (game.level.safe ? showHome() : game.again())); on('goHome', showHome); on('goTrap', () => play(store.get('learned') ? current() : LESSONS[0])); on('goSafe', startSafe); on('follow', () => { if (!ui.pull) return; if (game.trace) return game.unfollow(); ui.aim(false); game.follow(); $('follow').classList.add('on'); }); on('look', () => { if (game.level.safe && ui.pull) ui.aim(!body.classList.contains('looking')); }); on('replay', () => game.replay());
-  on('next', () => (game.level.safe ? (safe.done ? startSafe() : showSafe()) : play(game.level.lesson === 1 ? LESSONS[1] : game.level.lesson ? current() : LEVELS[game.level.index + 1]))); on('skip', () => play(current()));
+  on('undo', () => game.undo()); on('clear', () => game.clear()); on('hint', () => game.hint()); on('again', () => (choices?.again ? choices.again() : game.level.safe ? showHome() : game.again())); on('goHome', showHome); on('goTrap', () => play(store.get('learned') ? current() : LESSONS[0])); on('goSafe', startSafe); on('goDaily', startDaily); on('follow', () => { if (!ui.pull) return; if (game.trace) return game.unfollow(); ui.aim(false); game.follow(); $('follow').classList.add('on'); }); on('look', () => { if (game.level.safe && ui.pull) ui.aim(!body.classList.contains('looking')); }); on('replay', () => game.replay());
+  on('next', () => (choices?.next ? choices.next() : game.level.safe ? (safe.done ? startSafe() : showSafe()) : play(game.level.lesson === 1 ? LESSONS[1] : game.level.lesson ? current() : LEVELS[game.level.index + 1]))); on('skip', () => play(current()));
   $('tests').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { audio.wake(); lastTouch = performance.now(); game.peek(game.level.tests[b.dataset.t].gone); } });
   on('levels', () => { if (togglePanel('menu', 'levels')) menu(); });
   $('menu').addEventListener('click', (e) => { const i = e.target.closest('button')?.dataset.i; if (i) play(i === 'how' ? LESSONS[0] : LEVELS[i]); });

@@ -40,8 +40,8 @@ function find({ ids, turns, take, odds }, rnd) {
 }
 /** Of a few equally hard windings, the one with the least string is the easiest to read. */
 function clearest(step, rnd) {
-  const nails = nailsOf(step.ids), size = (w) => taut(w, { x: -2.6, y: 3 }, { x: 2.6, y: 3 }, nails, { r0: 0.277, gap: 0.05, coil: 0.3 }).length;
-  return [1, 2, 3, 4].map(() => find(step, rnd)).map((w) => [size(w), w]).sort((a, b) => a[0] - b[0])[0][1];
+  const nails = nailsOf(step.ids), size = (w) => taut(w, { x: -2.6, y: 3 }, { x: 2.6, y: 3 }, nails, { r0: 0.277, gap: 0.05, coil: 0.3 }).length.toFixed(1);   // rounded, then by name: every browser must choose the same one
+  return [1, 2, 3, 4].map(() => find(step, rnd)).map((w) => [size(w), w]).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1))[0][1];
 }
 function picture(word, ids, step) {
   const { most } = study(word, ids), nails = nailsOf(ids);
@@ -49,7 +49,8 @@ function picture(word, ids, step) {
 }
 /** Five pictures, easy to hard. A first-timer opens with a winding of only three turns. */
 export function makeRun(seed, first = false) {
-  const rnd = random(seed); return STEPS.map((s, i) => (first && !i ? picture('abA', 'ab', 0) : picture(clearest(s, rnd), s.ids, i)));
+  const rnd = random(seed), used = new Set(), fresh = (s) => { let w; do w = clearest(s, rnd); while (used.has(w)); used.add(w); return w; };   // never the same picture twice
+  return STEPS.map((s, i) => (first && !i ? picture('abA', 'ab', 0) : picture(fresh(s), s.ids, i)));
 }
 /** The picture behind the home screen. */
 export const DEMO = { ...picture('abAB', 'ab', 0), demo: true, take: 9 };

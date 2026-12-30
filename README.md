@@ -8,5 +8,6 @@ Wind a picture's string round the nails so that it stays up now and crashes when
 - `src/game/levels.js` holds the 27 levels in order. `tools/levels.mjs` hangs every solution and does every pull.
 - `src/scene/themes.js` holds the rooms. `tools/hangs.mjs` audits hanging physics over hundreds of windings.
 - Bake scripts need Python with numpy, scipy and opencv.
+- `src/game/daily.js` is the daily run: day number, streak, share text. Changing the puzzle picker in `safe.js` changes every future daily. `tools/daily.mjs` plays one through.
 - Zoom lives in `stage.js` (`zoomAt`, `look`); `tools/zoom.mjs` checks it with real touches and the wheel.
 - `src/game/safe.js` picks the Safe Hands puzzles (string already wound, pull what is not needed). `tools/safe.mjs` plays every order of pulls and watches the string.
