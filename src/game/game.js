@@ -36,7 +36,7 @@ export class Game {
   }
   enter(mode, snap = false) {
     this.mode = mode;
-    const box = { ...(BOX[mode] ?? BOX.fall) }; if (mode === 'wind' && this.stage.h < 480) box.y0 = 1.6; if (this.nails.length > 2 && mode !== 'fall') { box.y1 = 8.5; if (mode === 'wind') { box.x0 = -3.95; box.x1 = 3.95; } }
+    const box = { ...(BOX[mode] ?? BOX.fall) }; if (mode === 'wind' && (this.stage.h < 480 || this.ui.reading)) box.y0 = 1.6; if (this.nails.length > 2 && mode !== 'fall') { box.y1 = 8.5; if (mode === 'wind') { box.x0 = -3.95; box.x1 = 3.95; } }
     this.stage.frame(box, this.ui.pads(mode), snap);
     this.stage.halo.visible = this.stage.ringGlow.visible = mode === 'wind';
     this.ui.mode(mode);
@@ -232,7 +232,7 @@ export class Game {
   async #lesson(run) {
     this.recording = []; const asked = new Promise((r) => { this.pullNail = r; }); this.ui.askPull(this.nails); const id = await asked; this.pullNail = null; if (this.run !== run) return;
     this.ui.askPull(null); this.ui.say(''); this.recording = []; await this.#pull(id); const left = pull(this.word, id), fell = left === ''; this.#release(left, fell);
-    await this.wait(fell ? 1.9 : 1.7); if (this.run !== run) return; this.recording = null; this.mode = 'won'; const nx = this.nails.find((n) => n.id !== id)?.x ?? 0; if (!fell) this.stage.frame({ x0: nx - 4.2, x1: nx + 4.2, y0: BOX.hang.y0 - 1.8, y1: BOX.hang.y1 }, { top: 90, bottom: Math.min(250, this.stage.h * 0.34) }); this.ui.lessonDone(this.level.lesson, fell, id);
+    await this.wait(fell ? 1.9 : 1.7); if (this.run !== run) return; this.recording = null; this.mode = 'won'; const nx = this.nails.find((n) => n.id !== id)?.x ?? 0; if (!fell) this.stage.frame({ x0: nx - 4.2, x1: nx + 4.2, y0: BOX.hang.y0 - 1.8, y1: BOX.hang.y1 }, this.#panel()); this.ui.lessonDone(this.level.lesson, fell, id);
   }
   async #nothingHolds() {
     this.enter('pull'); await this.wait(0.3); this.recording = []; this.#release('', true); await this.wait(1.0); 
@@ -250,10 +250,12 @@ export class Game {
     this.end = { x: EYE_R.x + 0.25, y: EYE_R.y + 1.15 }; this.shown = { ...EYE_R }; this.enter('wind'); this.ui.word(this.word, this.level.par); this.ui.testing(-1);
     this.ui.say(this.level.lesson ? 'Go over the nail first, then onto the ring.' : 'Tap a nail to see what holds the string without it.');
   }
-  #win() { this.mode = 'won'; this.brisk = false; this.stage.frame(BOX.fall, { top: 90, bottom: Math.min(290, this.stage.h * 0.38) }); this.audio.win(); this.ui.win(this.word.length, this.level); }
+  #win() { this.mode = 'won'; this.brisk = false; this.stage.frame(BOX.fall, this.#panel()); this.audio.win(); this.ui.win(this.word.length, this.level); }
   again() { if (this.mode !== 'won') return; this.#fresh(); this.fails = 0; this.recorded = null; this.resetPicture(); this.loose = this.fallBody = this.sim = this.pieces = null; this.enter('wind'); this.ui.level(this.level); this.ui.word(this.word, this.level.par); }
   async replay() { if (this.mode !== 'won' || this.rewind || !this.recorded) return; await this.#play(this.recorded, 0.28); this.enterWonView(); }
-  enterWonView() { this.stage.frame(BOX.fall, { top: 90, bottom: Math.min(290, this.stage.h * 0.38) }); }
+  /** Room for the end panel: below the picture, or beside it on a phone held sideways. */
+  #panel() { const { w, h } = this.stage; return h < 480 ? { top: 44, bottom: 24, right: w * 0.48 } : { top: 90, bottom: Math.min(290, h * 0.38) }; }
+  enterWonView() { this.stage.frame(BOX.fall, this.#panel()); }
 
   // ---------- Safe Hands: pull what you can, keep it up ----------
   async #safe() {
@@ -273,7 +275,7 @@ export class Game {
   /** Keep every nail and the whole picture in view, however it hangs. */
   #safeFrame(snap = false) {
     const q = this.sim, c = Math.abs(Math.cos(q.th)), s = Math.abs(Math.sin(q.th)), w = 4 * c + 3.3 * s, h = 3.3 * c + 4 * s, xs = this.nails.map((n) => n.x);
-    this.stage.frame({ x0: Math.min(q.x - w, Math.min(...xs) - 1), x1: Math.max(q.x + w, Math.max(...xs) + 1), y0: q.y - h - 0.3, y1: Math.max(...this.nails.map((n) => n.y)) + 1 }, this.mode === 'won' ? { top: 90, bottom: Math.min(280, this.stage.h * 0.36) } : this.ui.pads('hang'), snap);
+    this.stage.frame({ x0: Math.min(q.x - w, Math.min(...xs) - 1), x1: Math.max(q.x + w, Math.max(...xs) + 1), y0: q.y - h - 0.3, y1: Math.max(...this.nails.map((n) => n.y)) + 1 }, this.mode === 'won' ? this.#panel() : this.ui.pads('hang'), snap);
   }
   /** The run is over with the picture still up: make room for the end panel. */
   rest() { this.mode = 'won'; }
@@ -285,7 +287,7 @@ export class Game {
     if (!this.last || this.fallBody) return; const marks = []; let L = 0;
     const len = (a, i) => Math.hypot(a[i] - a[i - 3], a[i + 1] - a[i - 2], a[i + 2] - a[i - 1]), put = (from, to, letters) => letters.forEach((l, k) => marks.push({ s: from + ((to - from) * (k + 0.5)) / letters.length, l }));
     if (this.pieces) this.pieces.forEach((p, i) => { const a = p instanceof Loose ? p.p : p, from = L; for (let k = 3; k < a.length; k += 3) L += len(a, k); if (i % 2) put(from, L, this.held2[(i - 1) / 2].letters); });
-    else { const c = this.last, at = c.path.contacts.map(() => [1e9, 0]); for (let i = 1; i < c.count; i++) { L += len(c.points, i * 3); const k = c.contact[i]; if (k !== null && k >= 0) { at[k][0] = Math.min(at[k][0], L); at[k][1] = L; } } at.forEach(([f, t], k) => put(f, t, c.path.contacts[k].letters)); }
+    else { const c = this.last.path ? this.last : cord(this.word, EYE_L, this.end, this.nails, { zE: 0.95, sag: 0.07 }), at = c.path.contacts.map(() => [1e9, 0]); for (let i = 1; i < c.count; i++) { L += len(c.points, i * 3); const k = c.contact[i]; if (k !== null && k >= 0) { at[k][0] = Math.min(at[k][0], L); at[k][1] = L; } } at.forEach(([f, t], k) => put(f, t, c.path.contacts[k].letters)); }
     this.trace = { s: 0, L, marks: marks.sort((a, b) => a.s - b.s), v: L / Math.min(8, Math.max(2.6, L / 6.5)) };
   }
   #tracing(dt) {
@@ -320,7 +322,7 @@ export class Game {
   }
   /** Step the loose stretches and join everything up again as one string. */
   #string(dt) {
-    if (this.level.safe) this.#safeFrame(); else this.stage.frame({ x0: this.watch - 4.6, x1: this.watch + 4.6, y0: Math.min(-6.2, this.sim.y - 5), y1: this.nails.length > 2 ? 8.3 : BOX.hang.y1 }, this.mode === 'won' ? { top: 90, bottom: Math.min(280, this.stage.h * 0.36) } : this.ui.pads('hang'));
+    if (this.level.safe) this.#safeFrame(); else this.stage.frame({ x0: this.watch - 4.6, x1: this.watch + 4.6, y0: Math.min(-6.2, this.sim.y - 5), y1: this.nails.length > 2 ? 8.3 : BOX.hang.y1 }, this.mode === 'won' ? this.#panel() : this.ui.pads('hang'));
     const { pieces, sim } = this, pic = this.stage.picture, S = this.#eye(-1), E = this.#eye(1), end = pieces.length - 1;
     const q = pic.quaternion, box = { p: V.set(0, 0, 0.3).applyQuaternion(q).add(pic.position).clone(), q, qi: q.clone().invert() };
     let n = 0; const out = [];

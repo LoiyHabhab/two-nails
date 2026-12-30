@@ -30,7 +30,7 @@ function paintUi(id) {
 }
 const ui = {
   level(l) {
-    choices = null; this.tipOn = false; $('tip').hidden = true; body.classList.remove('tip'); $('stars').className = ''; body.classList.toggle('safe', !!l.safe); body.classList.remove('looking', 'peeking'); if (l.safe) return this.safeLevel(l);
+    choices = null; this.tipOn = this.reading = false; $('tip').hidden = true; body.classList.remove('tip', 'reading'); $('stars').className = ''; body.classList.toggle('safe', !!l.safe); body.classList.remove('looking', 'peeking'); if (l.safe) return this.safeLevel(l);
     $('rule').innerHTML = l.text; $('end').hidden = true; body.classList.remove('won');
     $('name').textContent = l.lesson ? '' : `Level ${l.index + 1}: ${l.title}`;
     const row = (fall) => { const chips = l.tests.map((t, i) => (t.fall === fall ? `<button data-t="${i}" aria-label="See it without ${list(t.gone)}. It must ${fall ? 'fall' : 'hold'}.">${[...t.gone].map(dot).join('')}</button>` : '')).join(''); return chips && `<div class="${fall ? 'fall' : 'stay'}"><b>${ICON[fall ? 'fall' : 'stay']}Must ${fall ? 'fall' : 'hold'} without</b>${chips}</div>`; };
@@ -52,9 +52,11 @@ const ui = {
   buttons() { this.lift(); const e = !shownWord; $('undo').disabled = $('clear').disabled = e; },
   // ----- the hint card: the idea, a check of what is wound, the next move -----
   tip(on, fresh = false) {
-    const l = game.level, p = PLANS[l.rule]; if (on && (!p || l.safe || l.lesson || game.mode !== 'wind')) return; this.tipOn = on; $('tip').hidden = !on; body.classList.toggle('tip', on); if (!on) return;
-    $('hint').classList.remove('nudge'); this.hint(null); $('tip').classList.remove('min'); $('tipTitle').textContent = fresh ? 'A new idea' : 'The idea'; $('tipText').className = ''; $('tipText').innerHTML = p.why; this.steps(); this.fix = 0; $('tipCheck').textContent = 'Check my string';
+    const l = game.level, p = PLANS[l.rule]; if (on && (!p || l.safe || l.lesson || game.mode !== 'wind')) return; this.tipOn = on; $('tip').hidden = !on; body.classList.toggle('tip', on); if (!on) return this.full(false);
+    $('hint').classList.remove('nudge'); this.hint(null); this.full(true); $('tipTitle').textContent = fresh ? 'A new idea' : 'The idea'; $('tipText').className = ''; $('tipText').innerHTML = p.why; this.steps(); this.fix = 0; $('tipCheck').textContent = 'Check my string';
   },
+  /** While the whole card is open the view makes room for it, so it never hides the nails. */
+  full(on) { this.reading = on; $('tip').classList.toggle('min', !on); body.classList.toggle('reading', on); requestAnimationFrame(() => { if (game.mode === 'wind') game.refit(false); }); },
   steps() { const l = game.level, n = stepsDone(shownWord, l); $('tipSteps').innerHTML = (PLANS[l.rule].steps ?? []).map(([t], i) => `<li class="${i < n ? 'done' : i === n ? 'now' : ''}">${t}</li>`).join(''); },
   tipCheck() {
     if (this.fix) { const k = shownWord.length - this.fix; this.fix = 0; $('tipCheck').textContent = 'Check my string'; $('tipText').textContent = 'Taking them back…'; $('tipText').className = ''; return game.backTo(k); }
@@ -101,8 +103,9 @@ const ui = {
     $('next').hidden = false; $('next').textContent = ok ? 'New run' : 'Try it again'; $('again').hidden = !ok; $('again').classList.remove('main'); $('again').textContent = 'Home'; $('replay').hidden = ok;
     $('end').hidden = false; body.classList.add('won'); this.say(''); $('next').focus({ preventScroll: true });
   },
+  /** Next picture of the day; a double tap must not skip one. */
   dailyStep(ok, was, id) {
-    const last = safe.at === RUN_LENGTH - 1, on = () => { if (last) return showDaily(); safe.at++; showSafe(); }; if (ok) { if (last) game.rest(); return on(); }
+    const last = safe.at === RUN_LENGTH - 1, mine = safe, at = safe.at, on = () => { if (last) return showDaily(); if (safe !== mine || safe.at !== at) return; safe.at++; showSafe(); }; if (ok) { if (last) game.rest(); return on(); }
     choices = { next: on }; $('endTitle').textContent = 'Dropped it'; $('endText').textContent = because(was, id); $('stars').hidden = true; $('next').hidden = false; $('next').textContent = last ? 'See your result' : 'Next picture'; $('again').hidden = true; $('replay').hidden = false;
     $('end').hidden = false; body.classList.add('won'); this.say(''); $('next').focus({ preventScroll: true });
   },
@@ -173,12 +176,12 @@ const ui = {
     for (const q of live) q.el?.classList.add('caught');
   },
   say(t, cls = '') { this.lift(); const s = $('say'); s.textContent = t; s.className = cls; },
-  grabbed() { if (this.tipOn) { if (PLANS[game.level.rule].steps) $('tip').classList.add('min'); else this.tip(false); } if (this.coach === 'peek') { this.coach = 'wind'; this.guide(true); $('hand').classList.remove('on', 'tap'); this.say('Follow the dots: one turn back round blue.'); return; } if ($('say').className || /Drag|Take|Try|Both|Over|Go|That|Tap|Every|Without/.test($('say').textContent)) this.say(''); },
+  grabbed() { if (this.tipOn) { if (PLANS[game.level.rule].steps) this.full(false); else this.tip(false); } if (this.coach === 'peek') { this.coach = 'wind'; this.guide(true); $('hand').classList.remove('on', 'tap'); this.say('Follow the dots: one turn back round blue.'); return; } if ($('say').className || /Drag|Take|Try|Both|Over|Go|That|Tap|Every|Without/.test($('say').textContent)) this.say(''); },
   mode(m) { body.classList.toggle('busy', m !== 'wind' && !game?.level?.demo); },
   testing(i) { if (i <= 0) this.clearMarks(); for (const b of $('tests').querySelectorAll('[data-t]')) b.classList.toggle('now', +b.dataset.t === i); if (i < 0 && game.fails >= 2) $('hint').classList.add('nudge'); },
   result(i, ok) { this.mark(i, ok); },
   rewinding() { },
-  pads(mode) { if (game?.level?.demo) return innerHeight < 480 ? { top: 40, bottom: 160 } : { top: 110, bottom: innerWidth > 680 ? 270 : 330 }; if (game?.level?.safe && innerHeight < 480 && mode === 'hang') return { top: 74, bottom: 48 }; const h = innerHeight, hd = (game?.level?.safe ? 22 : 0) + document.querySelector('header').offsetHeight - (game?.level?.tests.length > 6 ? 6 : 34); return mode === 'fall' ? { top: Math.min(hd * 0.6, h * 0.12), bottom: Math.min(180, h * 0.24) } : { top: Math.min(hd, h * 0.32), bottom: mode === 'wind' ? Math.min(120, h * 0.18) : Math.min(196, h * 0.3) }; },
+  pads(mode) { if (game?.level?.demo) return innerHeight < 480 ? { top: 40, bottom: 160 } : { top: 110, bottom: innerWidth > 680 ? 270 : 330 }; if (game?.level?.safe && innerHeight < 480 && mode === 'hang') return { top: 74, bottom: 48 }; const h = innerHeight, hd = (game?.level?.safe ? 22 : 0) + document.querySelector('header').offsetHeight - (game?.level?.tests.length > 6 ? 6 : 34); if (mode === 'wind' && this.reading) { const t = $('tip').getBoundingClientRect(); return h < 480 ? { top: hd, bottom: 60, right: 345 } : { top: Math.min(hd + 8, h * 0.42), bottom: Math.min(h * 0.62, h - t.top + 14) }; } const goals = $('tests').offsetHeight + (h < 480 ? 14 : 26); if (!game?.level?.safe && !game?.level?.lesson && (mode === 'hang' || mode === 'pull')) return { top: Math.min(goals, h * 0.34), bottom: h < 480 ? 58 : Math.min(172, h * 0.24) }; return mode === 'fall' ? { top: Math.min(hd * 0.6, h * 0.12), bottom: Math.min(180, h * 0.24) } : { top: Math.min(hd, h * (h > innerWidth ? 0.42 : 0.32)), bottom: mode === 'wind' ? Math.min(120, h * 0.18) : Math.min(196, h * 0.3) }; },
   hint(step, nails) {
     if (game?.level.lesson) return;
     const svg = $('arrows'); svg.innerHTML = ''; clearTimeout(this.ht); if (!step) return; $('hint').classList.remove('nudge');
@@ -285,7 +288,7 @@ function rooms(stage) {
   /** One change at a time; of any that arrive meanwhile, only the last matters. */
   const go = async (id, auto) => {
     if (!auto) store.set('design', id); want = id; if (busy) return; busy = true;
-    try { while (want !== stage.themeId) { const next = want; await stage.setTheme(next); paintUi(next); mark(); game.refit(false); } } finally { busy = false; }
+    try { while (want !== stage.themeId) { const next = want; await stage.setTheme(next); paintUi(next); mark(); game.refit(false); } } catch { /* no connection: stay in this room and play on */ } finally { busy = false; }
   };
   btn.onclick = () => togglePanel('scenes', 'scene'); el.onclick = (e) => { const b = e.target.closest('button'); if (b) go(b.dataset.id); };
   canvas.addEventListener('pointerdown', () => closePanels()); addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePanels(); if (ui.tipOn) ui.tip(false); if (ui.picked) { ui.unpick(); ui.say(''); } } }); mark(); window.__go = go;
@@ -358,7 +361,7 @@ function input(stage) {
   const on = (b, f) => $(b).addEventListener('click', () => { audio.wake(); lastTouch = performance.now(); f(); });
   on('undo', () => game.undo()); on('clear', () => game.clear()); on('hint', () => { if (ui.tipOn && !$('tip').classList.contains('min')) return ui.tip(false); if (!game.level.lesson) ui.tip(true); }); on('tipClose', () => ui.tip(false)); on('tipCheck', () => ui.tipCheck()); on('tipMove', () => { ui.tip(false); game.hint(); }); $('tipSteps').addEventListener('click', () => { if ($('tip').classList.contains('min')) ui.tip(true); }); on('again', () => (choices?.again ? choices.again() : game.level.safe ? showHome() : game.again())); on('goHome', showHome); on('goTrap', () => play(store.get('learned') ? current() : LESSONS[0])); on('goSafe', startSafe); on('goDaily', startDaily); on('follow', () => { if (!ui.pull) return; if (game.trace) return game.unfollow(); ui.aim(false); game.follow(); $('follow').classList.add('on'); }); on('look', () => { if (game.level.safe && ui.pull) ui.aim(!body.classList.contains('looking')); }); on('replay', () => game.replay());
   on('next', () => (choices?.next ? choices.next() : game.level.safe ? (safe.done ? startSafe() : showSafe()) : play(game.level.lesson === 1 ? LESSONS[1] : game.level.lesson ? current() : LEVELS[game.level.index + 1]))); on('skip', () => play(current()));
-  $('tests').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { audio.wake(); lastTouch = performance.now(); game.peek(game.level.tests[b.dataset.t].gone); } });
+  $('tests').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); const t = b && game.level.tests[b.dataset.t]; if (t) { audio.wake(); game.peek(t.gone); } });
   on('levels', () => { if (togglePanel('menu', 'levels')) menu(); });
   $('menu').addEventListener('click', (e) => { const i = e.target.closest('button')?.dataset.i; if (i) play(i === 'how' ? LESSONS[0] : LEVELS[i]); });
   on('sound', () => { const m = !audio.muted; audio.mute(m); store.set('sound', m ? 'off' : 'on'); $('sound').setAttribute('aria-pressed', !m); });

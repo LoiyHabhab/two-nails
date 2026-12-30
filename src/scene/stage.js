@@ -124,10 +124,10 @@ export class Stage {
   }
   /** Aim the camera so this box of wall fits between the text and the controls. */
   frame({ x0, x1, y0, y1 }, pad = { top: 0, bottom: 0 }, snap = false) {
-    const free = Math.max(0.4, 1 - (pad.top + pad.bottom) / this.h);
-    const need = Math.max((y1 - y0) / free, (x1 - x0) / this.camera.aspect);
+    const free = Math.max(0.3, 1 - (pad.top + pad.bottom) / this.h), side = (pad.right ?? 0) / this.w;
+    const need = Math.max((y1 - y0) / free, (x1 - x0) / this.camera.aspect / (1 - side)), shift = side * need * this.camera.aspect * 0.5;
     const mid = (y0 + y1) / 2 + ((pad.top - pad.bottom) / this.h) * need * 0.5;
-    this.goal = { x: (x0 + x1) / 2, y: mid, d: need / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) + 0.6 };
+    this.goal = { x: (x0 + x1) / 2 + shift, y: mid, d: need / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) + 0.6 };
     if (snap) this.view = { ...this.goal };
   }
   /** Zoom to k while the wall under screen point (px, py) stays under it. */
@@ -152,6 +152,8 @@ export class Stage {
     camera.position.set(view.x + 1.5 + (this.tilt.x * 1.3 + Math.sin(t * 0.31) * 0.16) * sway + Math.sin(t * 61) * s * 0.16, view.y + 0.7 + (this.tilt.y * 0.8 + Math.sin(t * 0.23) * 0.1) * sway + Math.sin(t * 73 + 1) * s * 0.2, view.d);
     camera.lookAt(view.x + Math.sin(t * 57) * s * 0.10, view.y + Math.cos(t * 67) * s * 0.14, 0.3); camera.rotateZ(Math.sin(t * 49) * s * 0.006);
     const l = this.lens, q = this.zoom, e = calm ? 1 : 1 - Math.exp(-dt * 14); for (const a of ['k', 'x', 'y']) l[a] += (q[a] - l[a]) * e;
+    // the room must always lie between these two planes, however far back a small screen pushes the camera
+    const reach = camera.position.z, near = Math.max(6, reach - 34), far = Math.max(90, reach + 40); if (Math.abs(near - camera.near) > 0.5 || Math.abs(far - camera.far) > 0.5) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); }
     if (l.k > 1.002 || q.k > 1) camera.setViewOffset(this.w, this.h, l.x, l.y, this.w / l.k, this.h / l.k); else if (camera.view?.enabled) camera.clearViewOffset();
     camera.updateMatrixWorld();
   }
